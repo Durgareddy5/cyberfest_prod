@@ -1,5 +1,5 @@
 // Generate the static files deployed from the repository root. No dependencies required.
-import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 
 const read = (file) => readFileSync(new URL('../src/' + file, import.meta.url), 'utf8');
 const write = (file, content) => writeFileSync(new URL('../' + file, import.meta.url), content);
@@ -25,5 +25,4 @@ const css = names.map((name) => read(name + '.css').replace(/^\s*body\{margin:0\
 write('index.html', read('index.html').replace('/*@@HELMET_CSS@@*/', () => '\n' + css + '\n'));
 write('app/boot.js', read('boot.js'));
 write('app/app.js', app);
-copyFileSync(new URL('../functions/registration-rules.js', import.meta.url), new URL('../registration/rules.js', import.meta.url));
-console.log('Built index.html, app/boot.js, app/app.js, and registration/rules.js');
+console.log('Built index.html, app/boot.js, and app/app.js');

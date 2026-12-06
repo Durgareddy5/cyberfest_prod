@@ -1,20 +1,20 @@
+// Registration API, served by Vercel at /api/registration and by tools/serve.mjs locally.
+// Firestore is reached with the Admin SDK, so the deny-all rules in firestore.rules still apply to browsers.
 import { createHash } from 'node:crypto';
-import { initializeApp } from 'firebase-admin/app';
-import { FieldValue, getFirestore } from 'firebase-admin/firestore';
-import { onRequest } from 'firebase-functions/v2/https';
-import { feePerMember, isPaymentUtr, paymentUtrError, validateRegistration } from './registration-rules.js';
+import { FieldValue } from 'firebase-admin/firestore';
+import { feePerMember, isPaymentUtr, paymentUtrError, validateRegistration } from '../registration/rules.js';
+import { database, emulator, json, logError } from './_firebase.js';
 
-initializeApp();
-const db = getFirestore();
 const digest = (value) => createHash('sha256').update(value).digest('hex');
-const demo = process.env.FUNCTIONS_EMULATOR === 'true';
+// Lets /api/me find every team a signed-in member belongs to.
+const memberEmails = (value) => value.members.map((member) => member.email);
 
 function publicPayment(config) {
   const enabled = config?.enabled === true;
   const qrPath = config?.qrImageUrl;
   // Serve public QR images from the event host. The emulator also accepts its built-in test asset.
   const qrImageUrl = typeof qrPath === 'string' && /^\/assets\/[\w.-]+\.(png|webp|jpg|svg)$/i.test(qrPath) &&
-    (demo || qrPath !== '/assets/registration-test-qr.svg') ? qrPath : null;
+    (emulator || qrPath !== '/assets/registration-test-qr.svg') ? qrPath : null;
   // A Console-only update can also point to a URL on Firebase Storage.
   let storageUrl = null;
   if (typeof qrPath === 'string') {
@@ -24,7 +24,7 @@ function publicPayment(config) {
     } catch { /* A relative asset is handled above. */ }
   }
   const payee = typeof config?.payeeName === 'string' ? config.payeeName.trim().slice(0, 100) : '';
-  return { open: Boolean(enabled && (qrImageUrl || storageUrl) && payee), qrImageUrl: qrImageUrl || storageUrl, payee, demo };
+  return { open: Boolean(enabled && (qrImageUrl || storageUrl) && payee), qrImageUrl: qrImageUrl || storageUrl, payee, demo: emulator };
 }
 
 function receipt(doc) {
@@ -35,10 +35,10 @@ async function register(key, body) {
   const { errors, value } = validateRegistration(body);
   if (Object.keys(errors).length) return [400, { error: 'Check your team details.', fields: errors }];
   const id = digest(key);
-  const record = db.collection('registrations').doc(id);
-  const config = db.doc('publicConfig/payment');
+  const record = database().collection('registrations').doc(id);
+  const config = database().doc('publicConfig/payment');
   const fingerprint = digest(JSON.stringify(value));
-  return db.runTransaction(async (tx) => {
+  return database().runTransaction(async (tx) => {
     const existing = await tx.get(record);
     const open = publicPayment((await tx.get(config)).data()).open;
     if (existing.exists) {
@@ -49,12 +49,12 @@ async function register(key, body) {
       if (current.status !== 'awaiting_payment') return [409, { error: 'This registration already has a payment on record. Contact the organisers to change it.' }];
       if (!open) return [503, { error: 'Registration is not open yet.' }];
       const amount = value.teamSize * feePerMember;
-      tx.update(record, { ...value, fingerprint, amount, updatedAt: FieldValue.serverTimestamp() });
+      tx.update(record, { ...value, memberEmails: memberEmails(value), fingerprint, amount, updatedAt: FieldValue.serverTimestamp() });
       return [200, receipt({ ...current, amount })];
     }
     if (!open) return [503, { error: 'Registration is not open yet.' }];
     const registration = {
-      ...value, fingerprint, reference: `CF27-${id.slice(0, 16).toUpperCase()}`,
+      ...value, memberEmails: memberEmails(value), fingerprint, reference: `CF27-${id.slice(0, 16).toUpperCase()}`,
       amount: value.teamSize * feePerMember, status: 'awaiting_payment', createdAt: FieldValue.serverTimestamp(),
     };
     tx.create(record, registration);
@@ -63,16 +63,16 @@ async function register(key, body) {
 }
 
 async function status(key) {
-  const existing = await db.collection('registrations').doc(digest(key)).get();
+  const existing = await database().collection('registrations').doc(digest(key)).get();
   return existing.exists ? [200, receipt(existing.data())] : [404, { error: 'Registration not found.' }];
 }
 
 async function recordPayment(key, body) {
   const reference = body?.transactionReference;
   if (!isPaymentUtr(reference)) return [400, { error: paymentUtrError }];
-  const record = db.collection('registrations').doc(digest(key));
-  const claim = db.collection('paymentReferences').doc(digest(reference));
-  return db.runTransaction(async (tx) => {
+  const record = database().collection('registrations').doc(digest(key));
+  const claim = database().collection('paymentReferences').doc(digest(reference));
+  return database().runTransaction(async (tx) => {
     const existing = await tx.get(record);
     if (!existing.exists) return [404, { error: 'Registration not found.' }];
     const registration = existing.data();
@@ -85,27 +85,32 @@ async function recordPayment(key, body) {
   });
 }
 
-export const registration = onRequest({ region: 'asia-south1', maxInstances: 5 }, async (req, res) => {
-  res.set('Cache-Control', 'no-store');
+async function handle(request) {
   try {
-    if (req.method === 'GET' && req.query.operation === 'config') {
-      return res.json(publicPayment((await db.doc('publicConfig/payment').get()).data()));
+    const operation = new URL(request.url).searchParams.get('operation');
+    if (request.method === 'GET' && operation === 'config') {
+      return json(200, publicPayment((await database().doc('publicConfig/payment').get()).data()));
     }
-    if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed.' });
-    if (!req.is('application/json')) return res.status(415).json({ error: 'Use JSON.' });
-    if (req.rawBody?.length > 20000) return res.status(413).json({ error: 'Request too large.' });
-    const key = req.get('X-Registration-Key');
-    if (!/^[a-f0-9]{64}$/.test(key || '')) return res.status(400).json({ error: 'Invalid registration key.' });
+    if (request.method !== 'POST') return json(405, { error: 'Method not allowed.' });
+    if (!(request.headers.get('content-type') || '').toLowerCase().startsWith('application/json')) return json(415, { error: 'Use JSON.' });
+    const text = await request.text();
+    if (text.length > 20000) return json(413, { error: 'Request too large.' });
+    const key = request.headers.get('x-registration-key');
+    if (!/^[a-f0-9]{64}$/.test(key || '')) return json(400, { error: 'Invalid registration key.' });
+    let body;
+    try { body = text ? JSON.parse(text) : {}; } catch { return json(400, { error: 'Use JSON.' }); }
     let result;
-    switch (req.query.operation) {
-      case 'create': result = await register(key, req.body ?? {}); break;
-      case 'payment': result = await recordPayment(key, req.body); break;
+    switch (operation) {
+      case 'create': result = await register(key, body ?? {}); break;
+      case 'payment': result = await recordPayment(key, body); break;
       case 'status': result = await status(key); break;
-      default: return res.status(404).json({ error: 'Unknown registration action.' });
+      default: return json(404, { error: 'Unknown registration action.' });
     }
-    return res.status(result[0]).json(result[1]);
-  } catch {
-    // Keep participant data and payment references out of logs and error responses.
-    return res.status(503).json({ error: 'Registration service is temporarily unavailable. Please try again.' });
+    return json(result[0], result[1]);
+  } catch (error) {
+    logError('registration', error);
+    return json(503, { error: 'Registration service is temporarily unavailable. Please try again.' });
   }
-});
+}
+
+export { handle as GET, handle as POST, handle };

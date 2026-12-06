@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#060709">
+  <meta name="color-scheme" content="dark">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="robots" content="noindex">
+  <meta name="description" content="Log in to CyberFest 2027 with Google. Team members see their team's registration; organisers manage registrations.">
+  <title>Log in · CyberFest 2027</title>
+  <link rel="icon" type="image/webp" href="/assets/emblem-480.webp">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&amp;family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap">
+  <link rel="stylesheet" href="/registration/registration.css">
+  <link rel="stylesheet" href="/login/login.css">
+  <script type="module" src="/login/login.js"></script>
+</head>
+<body>
+  <a class="skip" href="#login-content">Skip to log in</a>
+  <header class="masthead">
+    <a class="brand" href="/" aria-label="CyberFest 2027 home"><img src="/assets/emblem-480.webp" width="40" height="22" alt="">CyberFest <span>2027</span></a>
+    <a class="ghost" href="/">Back to site</a>
+  </header>
+  <main id="main" class="wrap">
+    <section class="intro" aria-labelledby="page-title" data-enter>
+      <div>
+        <p class="label">Teams and organisers</p>
+        <h1 id="page-title">Log in<span>.</span></h1>
+      </div>
+      <dl class="facts">
+        <div><dt>Teams</dt><dd>Any member, with their Google account</dd></div>
+        <div><dt>Organisers</dt><dd>Approved Google accounts</dd></div>
+        <div><dt>Not registered?</dt><dd><a href="/registration/">Register a team</a></dd></div>
+        <div><dt>Help</dt><dd><a href="/#contact">Contact the organisers</a></dd></div>
+      </dl>
+    </section>
+    <section class="desk" aria-label="Log in">
+      <div id="login-content" tabindex="-1" aria-live="polite">
+        <div class="view"><p class="lead">Checking your sign-in…</p></div>
+      </div>
+      <p id="notice" role="alert" hidden></p>
+      <noscript><p class="noscript">Logging in requires JavaScript. <a href="/#contact">Contact the organisers for help.</a></p></noscript>
+    </section>
+  </main>
+</body>
+</html>

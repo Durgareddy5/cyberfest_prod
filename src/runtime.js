@@ -112,7 +112,8 @@
     for (const a of n.attributes) {
       let name = a.name;
       const v = interp(a.value, scope);
-      if (name.startsWith('on') && EVENTS[name]) { if (typeof v === 'function') props[EVENTS[name]] = v; }
+      if (name.startsWith('ev-') && EVENTS['on' + name.slice(3)]) { name = 'on' + name.slice(3); if (typeof v === 'function') props[EVENTS[name]] = v; }
+      else if (name.startsWith('on') && EVENTS[name]) { if (typeof v === 'function') props[EVENTS[name]] = v; }
       else if (name === 'style') props.style = parseStyle(String(v));
       else if (name === 'ref') { if (v) props.ref = v; }
       else { name = ATTRS[name] || name; props[name] = v; }

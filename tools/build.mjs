@@ -6,7 +6,9 @@ const write = (file, content) => writeFileSync(new URL('../' + file, import.meta
 const names = ['Main', 'Sections', 'Schedule', 'Terminal', 'Shift', 'Debrief', 'Hunt'];
 const components = Object.fromEntries(names.map((name) => [
   name,
-  { tpl: read(name + '.html').replace(/<!--[\s\S]*?-->/g, '').replace(/\s*\n\s*/g, ' ').replace(/>\s+</g, '><').trim() },
+  { tpl: read(name + '.html').replace(/<!--[\s\S]*?-->/g, '').replace(/\s*\n\s*/g, ' ').replace(/>\s+</g, '><')
+    // Rename onX="{{...}}" bindings so DOMParser never sees inline event-handler attributes (CSP violation).
+    .replace(/(\s)on([A-Z][A-Za-z]*)=("\{\{)/g, '$1ev-$2=$3').trim() },
 ]));
 
 const app = [

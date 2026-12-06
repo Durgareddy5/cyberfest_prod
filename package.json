@@ -1,0 +1,9 @@
+{
+  "name": "cyberfest",
+  "private": true,
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "dev": "node tools/serve.mjs",
+    "dev:registration": "node tools/serve.mjs 5180 --emulators"
+  }
+}

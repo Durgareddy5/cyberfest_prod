@@ -9,16 +9,16 @@ Install Git and Node.js 22 LTS, then run:
 ```sh
 git clone --branch feat/login-registration https://github.com/Durgareddy5/cyberfest_prod.git
 cd cyberfest_prod
-node tools/serve.mjs
+npm start
 ```
 
-Open [CyberFest locally](http://127.0.0.1:5174/). The site files come ready to serve. The basic preview needs no package install or Firebase account. Internet access is needed for the CDN assets. If port 5174 is busy, run `node tools/serve.mjs 4193` and open port 4193 instead. Press Ctrl+C to stop the server.
+Open [CyberFest locally](http://127.0.0.1:5174/). The site files come ready to serve. The basic preview needs no package install or Firebase account. Internet access is needed for the CDN assets. If port 5174 is busy, run `npm start -- 4193` and open port 4193 instead. Press Ctrl+C to stop the server.
 
 ## Login, account creation, registration and participant payment
 
 Start with [the complete walkthrough](docs/LOGIN-REGISTRATION.md). This PR includes the participant team/payment page because registration redirects there for the QR and UTR. The organiser admin UI is deferred; shared rules and regression tests retain the existing security fixes.
 
-Sign-in, the participant team page (`/dashboard/`), the organiser panel (`/admin/`) and registration all talk to Firebase Authentication (email and password) and Firestore directly from the browser. There is no Cloud Function in this path, so it fits the free Spark plan. Access is enforced only by `firestore.rules`; see [docs/PORTAL-PLAN.md](docs/PORTAL-PLAN.md).
+Sign-in, the participant team page (`/dashboard/`) and registration talk to Firebase Authentication (email and password) and Firestore directly from the browser. There is no Cloud Function in this path, so it fits the free Spark plan. Access is enforced only by `firestore.rules`; see [the login/registration guide](docs/LOGIN-REGISTRATION.md).
 
 You need Java 21 or newer (`java -version`). In one terminal:
 
@@ -30,7 +30,7 @@ When it says **All emulators ready**, in a second terminal:
 
 ```sh
 node tools/seed-portal.mjs --config-only
-node tools/serve.mjs 5180 --emulators
+npm run dev:registration
 ```
 
 Open [sign-in](http://127.0.0.1:5180/login/). The recommended --config-only seed preserves data and creates no accounts; create your own account through the page. The plain seed command resets accounts and teams and is only for an intentional fresh demo. New accounts you create need their email confirmed: open the link that the Auth emulator prints in the first terminal, or use the [Auth emulator UI](http://127.0.0.1:4407/auth). Data lives in the [Firestore emulator UI](http://127.0.0.1:4407/firestore) and is wiped when the emulators stop; run the seed again after restarting them.
@@ -93,7 +93,7 @@ The old Cloud Function is retained for reference, but the browser flow uses dire
 ## Make changes
 
 - Edit templates, styles, and behavior in `src/`. Schedule lives in `src/Schedule.html`, `src/Schedule.css`, and `src/Schedule.js`.
-- Edit the registration screen in `registration/` and the portal in `portal/`, `login/`, `dashboard/` and `admin/` (plain ES modules, no build). Shared validation lives in `functions/registration-rules.js`; the same limits are enforced in `firestore.rules`. The Firebase SDK is bundled into `vendor/firebase.js` by `npm --prefix dev run vendor` (version pinned in `dev/package.json`).
+- Edit the registration screen in `registration/` and the portal in `portal/`, `login/` and `dashboard/` (plain ES modules, no build). Shared validation lives in `functions/registration-rules.js`; the same limits are enforced in `firestore.rules`. The Firebase SDK is bundled into `vendor/firebase.js` by `npm --prefix dev run vendor` (version pinned in `dev/package.json`).
 - Run `node tools/build.mjs` to regenerate `index.html`, the scripts in `app/`, and the browser copy of the registration rules.
 - Refresh the preview and commit the source and generated files together. No dependency install or build is needed to serve a fresh clone.
 

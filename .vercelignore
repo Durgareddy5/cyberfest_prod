@@ -4,8 +4,8 @@ DEPLOY.md
 src
 tools
 docs
-functions
 firebase.json
 firestore.rules
 assets/registration-test-qr.svg
 *.log
+.env*

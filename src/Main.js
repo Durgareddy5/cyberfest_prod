@@ -956,7 +956,7 @@ class Component extends DCLogic {
     let si = -1; this.SR.forEach((n, j) => { if (n[0] === act) si = j; });
     const inSec = !intro && si >= 0;
     const navItems = this.NAV.map((n, i) => ({
-      href: '#' + n[0], label: n[1], num: String(i + 1).padStart(2, '0'), hdr: n[0] !== 'committee' || W >= 1360, go: this.go[n[0]], enter: this.navEnter[n[0]],
+      href: '#' + n[0], label: n[1], num: String(i + 1).padStart(2, '0'), hdr: n[0] !== 'committee' || W >= 1600, go: this.go[n[0]], enter: this.navEnter[n[0]],
       color: act === n[0] || st.nh === n[0] ? '#F0F0EB' : '#999895', menuColor: act === n[0] ? accent : '#F0F0EB', delay: (0.06 + i * 0.03).toFixed(3), line: act === n[0] ? 1 : 0, current: act === n[0] ? 'location' : 'false'
     }));
     const solid = st.solid || !!st.menu;
@@ -990,7 +990,7 @@ class Component extends DCLogic {
       P: P, L: L, letters: letters, wmAnim: wmOn ? 'cfWm' : 'none', wmYr: wmOn ? 'cfWmY' : 'none',
       s4pe: st.s4pe ? 'auto' : 'none', s4tab: st.s4pe ? 0 : -1, s5pe: st.s5pe ? 'auto' : 'none', s5tab: st.s5pe ? 0 : -1,
       ctf: arenaSide(hov === 'ctf'), hack: arenaSide(hov === 'hack'),
-      railBg: onLight ? 'rgba(6,7,9,0.92)' : 'rgba(6,7,9,0)', rail: rail, srail: srail, navItems: navItems, headItems: navItems.filter((x) => x.hdr), railTrack: this.SR.length * 40 - 16, navPadX: W >= 1360 ? 11 : 8,
+      railBg: onLight ? 'rgba(6,7,9,0.92)' : 'rgba(6,7,9,0)', rail: rail, srail: srail, navItems: navItems, headItems: navItems.filter((x) => x.hdr), railTrack: this.SR.length * 40 - 16, navPadX: W >= 1440 ? 11 : 8, loginHead: W >= 1360,
       cue: { label: active === 0 ? 'Scroll' : (active === 4 ? 'Continue' : 'Next'), tab: intro ? 0 : -1 },
       dock: { n: inSec ? (String(si + 1).padStart(2, '0') + ' / ' + String(this.SR.length).padStart(2, '0')) : ('0' + (active + 1) + ' / 05'), label: inSec ? this.SR[si][1] : names[active], aria: (inSec ? (String(si + 1).padStart(2, '0') + ' / ' + String(this.SR.length).padStart(2, '0') + ' ' + this.SR[si][1]) : ('0' + (active + 1) + ' / 05 ' + names[active])) + ', go to the next ' + (inSec ? 'section' : 'scene') },
       dockY: st.dockHide ? 'calc(100% + 40px)' : '0px', dockVis: st.dockHide ? 'hidden' : 'visible', dockVisDelay: st.dockHide ? '.55s' : '0s',

@@ -9,3 +9,5 @@ firebase.json
 firestore.rules
 assets/registration-test-qr.svg
 *.log
+dev
+firebase.rules-test.json

@@ -1,9 +1,389 @@
 rules_version = '2';
+// CyberFest 2027 portal. The browser talks to Firestore directly (Spark plan, no Cloud Functions),
+// so these rules are the only enforcement. Tests: dev/rules.test.mjs. Data model: docs/PORTAL-PLAN.md.
 service cloud.firestore {
   match /databases/{database}/documents {
-    // The HTTP function publishes only the display fields from payment config.
-    match /{document=**} {
-      allow read, write: if false;
+
+    // ---------- identity ----------
+    function signedIn() { return request.auth != null; }
+    function verified() { return signedIn() && request.auth.token.email_verified == true && request.auth.token.email is string; }
+    function me() { return request.auth.uid; }
+    function myEmail() { return request.auth.token.email.lower(); }
+    function isAdmin() { return verified() && exists(/databases/$(database)/documents/admins/$(me())); }
+
+    // ---------- helpers ----------
+    function str(v, lo, hi) { return v is string && v.trim().size() >= lo && v.size() <= hi; }
+    function data() { return request.resource.data; }
+    function changed() { return data().diff(resource.data).affectedKeys(); }
+    function fee(size) { return size * 500; }
+    function sizeOk(track, size) {
+      return size is int && ((track == 'ctf' && size >= 1 && size <= 3) || (track == 'hackathon' && size >= 3 && size <= 5));
     }
+    function teamPath(id) { return /databases/$(database)/documents/teams/$(id); }
+    function contactPath(id) { return /databases/$(database)/documents/teams/$(id)/private/contact; }
+    function userPath(uid) { return /databases/$(database)/documents/users/$(uid); }
+    function activityPath(id) { return /databases/$(database)/documents/activity/$(id); }
+
+    function configPath() { return /databases/$(database)/documents/publicConfig/portal; }
+    function refPath(ref) { return /databases/$(database)/documents/teamRefs/$(ref); }
+
+    // ---------- activity binding ----------
+    // An audited admin change must point at an activity entry created by this same request: it did not exist
+    // before and exists after. Entries are append-only and stamped with request.time on create, so an old entry
+    // can never satisfy a new operation. The entry also names this admin, the target and the action.
+    function entry(id) { return getAfter(activityPath(id)).data; }
+    function entryOk(id, type, targetId, actions) {
+      return id is string && !exists(activityPath(id)) && existsAfter(activityPath(id))
+        && entryMatches(entry(id), type, targetId, actions);
+    }
+    function entryMatches(e0, type, targetId, actions) {
+      let e = e0;
+      return e.actorUid == me() && e.targetType == type && e.targetId == targetId && e.action in actions;
+    }
+    function logged(type, targetId, actions) { return entryOk(data().lastActivityId, type, targetId, actions); }
+    // For writes that ride along an audited team change in the same batch (invite/UTR/user cleanup).
+    function teamLoggedNow(teamId) {
+      return getAfter(teamPath(teamId)).data.get('lastActivityId', null) != get(teamPath(teamId)).data.get('lastActivityId', null)
+        && entryOk(getAfter(teamPath(teamId)).data.lastActivityId, 'team', teamId, TEAM_ACTIONS());
+    }
+    function TEAM_ACTIONS() { return ['payment.confirm', 'payment.correction', 'team.cancel', 'team.restore', 'team.edit', 'team.edit.fee']; }
+
+    // Roster: list of 1–5 display names. Index 0 is the lead.
+    function nameAt(r, i) { return i >= r.size() || str(r[i], 2, 120); }
+    function rosterOk(r, size) {
+      return r is list && r.size() == size && nameAt(r, 0) && nameAt(r, 1) && nameAt(r, 2) && nameAt(r, 3) && nameAt(r, 4);
+    }
+    // Links: map of roster index ('0'..'4') -> uid of the account linked to that member.
+    function linksOk(l, size) {
+      return l is map && l.keys().hasOnly(['0', '1', '2', '3', '4'][0:size]) && l.get('0', null) is string;
+    }
+
+    // ---------- users ----------
+    match /users/{uid} {
+      allow get: if (verified() && uid == me()) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if verified() && uid == me()
+        && data().keys().hasOnly(['email', 'teamId', 'createdAt'])
+        && data().email == myEmail() && data().teamId == null && data().createdAt == request.time;
+      // teamId moves from null to a team only in the same batch that creates the team (lead) or links the member.
+      allow update: if verified() && uid == me()
+        && changed().hasOnly(['teamId']) && resource.data.teamId == null && data().teamId is string
+        && getAfter(teamPath(data().teamId)).data.links.values().hasAny([me()])
+        && !(exists(teamPath(data().teamId)) && get(teamPath(data().teamId)).data.links.values().hasAny([me()]));
+      // Admins detach a user only as part of an audited team edit that removed that user's link.
+      allow update: if isAdmin() && changed().hasOnly(['teamId']) && data().teamId == null
+        && resource.data.teamId is string
+        && !getAfter(teamPath(resource.data.teamId)).data.links.values().hasAny([uid])
+        && teamLoggedNow(resource.data.teamId);
+      allow delete: if false;
+    }
+
+    // ---------- admins ----------
+    match /admins/{uid} {
+      allow get: if (verified() && uid == me()) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isAdmin() && data().keys().hasOnly(['email', 'grantedBy', 'grantedAt', 'lastActivityId'])
+        && str(data().email, 3, 254) && data().grantedBy == me() && data().grantedAt == request.time
+        && logged('admin', uid, ['admin.grant']);
+      allow update: if false;
+      // Revocation needs its own entry, keyed by this grant, so each grant can be revoked (and logged) once.
+      allow delete: if isAdmin() && uid != me()
+        && entryOk('revoke-' + uid + '-' + resource.data.get('lastActivityId', 'none'), 'admin', uid, ['admin.revoke']);
+    }
+
+    // ---------- teams ----------
+    match /teams/{teamId} {
+      function team() { return resource.data; }
+      function isMember() { return verified() && team().links.values().hasAny([me()]); }
+
+      allow get: if isMember() || isAdmin();
+      allow list: if isAdmin();
+
+      // Lead creates the team, its private contact record and their user link in one batch.
+      allow create: if verified()
+        && data().keys().hasOnly(['name', 'track', 'teamSize', 'amount', 'status', 'reference', 'leadUid', 'links', 'roster',
+                                  'utr', 'correctionNote', 'createdAt', 'updatedAt', 'paymentReportedAt', 'confirmedAt', 'lastActivityId'])
+        && str(data().name, 3, 80)
+        && sizeOk(data().track, data().teamSize)
+        && data().amount == fee(data().teamSize)
+        && data().status == 'awaiting_payment'
+        && data().reference is string && data().reference.matches(data().track == 'ctf' ? '^CF27-C-[A-Z0-9]{6}$' : '^CF27-H-[A-Z0-9]{6}$')
+        && data().leadUid == me() && data().links == {'0': me()}
+        && rosterOk(data().roster, data().teamSize)
+        && data().utr == null && data().correctionNote == '' && data().paymentReportedAt == null
+        && data().confirmedAt == null && data().lastActivityId == null
+        && data().createdAt == request.time && data().updatedAt == request.time
+        && get(configPath()).data.get('registrationOpen', false) == true
+        // The displayed reference is reserved in the same batch, so no other team can show the same one.
+        && getAfter(refPath(data().reference)).data.teamId == teamId
+        && get(userPath(me())).data.teamId == null
+        && getAfter(userPath(me())).data.teamId == teamId
+        && existsAfter(contactPath(teamId));
+
+      // Lead reports (or corrects) the payment reference while payment is open. The UTR doc must be created in
+      // the same batch, and its create fails if any team already used that UTR. Each report bumps paymentVersion
+      // so an admin approval can be bound to the exact report it reviewed.
+      allow update: if verified() && me() == team().leadUid
+        && team().status in ['awaiting_payment', 'needs_correction']
+        && get(configPath()).data.get('paymentEnabled', false) == true
+        && changed().hasOnly(['status', 'utr', 'paymentReportedAt', 'updatedAt', 'paymentVersion'])
+        && data().paymentVersion == team().get('paymentVersion', 0) + 1
+        && data().status == 'pending_verification'
+        && data().utr is string && data().utr.matches('^[0-9]{12}$')
+        && data().paymentReportedAt == request.time && data().updatedAt == request.time
+        && getAfter(/databases/$(database)/documents/utrs/$(data().utr)).data.teamId == teamId;
+
+      // A member whose verified email matches an invite links exactly their own account to that slot.
+      allow update: if verified()
+        && changed().hasOnly(['links', 'updatedAt']) && data().updatedAt == request.time
+        && team().status != 'cancelled'
+        && !team().links.values().hasAny([me()])
+        && data().links.diff(team().links).addedKeys().size() == 1
+        && data().links.diff(team().links).changedKeys().size() == 0
+        && data().links.diff(team().links).removedKeys().size() == 0
+        && linksOk(data().links, team().teamSize)
+        && data().links.values().hasAny([me()])
+        && slotOk(teamId, '1') && slotOk(teamId, '2') && slotOk(teamId, '3') && slotOk(teamId, '4')
+        && getAfter(userPath(me())).data.teamId == teamId;
+      // The slot I linked myself to must be empty before and carry an invite for my verified email.
+      function slotOk(teamId, slot) {
+        return data().links.get(slot, null) != me() || (
+          resource.data.links.get(slot, null) == null
+          && get(/databases/$(database)/documents/invites/$(teamId + '_' + slot)).data.email == myEmail());
+      }
+
+      // Admins: controlled corrections, payment decisions, cancel/restore. Every change is logged.
+      allow update: if isAdmin() && logged('team', teamId, TEAM_ACTIONS())
+        && changed().hasOnly(['name', 'track', 'teamSize', 'amount', 'status', 'roster', 'links', 'utr',
+                              'correctionNote', 'updatedAt', 'confirmedAt', 'lastActivityId',
+                              'confirmedUtr', 'confirmedAmount', 'confirmedVersion'])
+        && approvalOk()
+        && str(data().name, 3, 80)
+        && sizeOk(data().track, data().teamSize)
+        && data().amount == fee(data().teamSize)
+        && rosterOk(data().roster, data().teamSize)
+        && linksOk(data().links, data().teamSize) && data().links['0'] == team().leadUid
+        && data().status in ['awaiting_payment', 'pending_verification', 'confirmed', 'needs_correction', 'cancelled']
+        && data().updatedAt == request.time
+        && (data().status != 'needs_correction' || str(data().correctionNote, 3, 500))
+        && (data().status != 'confirmed' || (data().utr is string && team().status in ['pending_verification', 'confirmed']))
+        && (data().status != 'pending_verification' || team().status == 'pending_verification')
+        // Fee changes on a team that has paid (or reported paying) must go back to the lead for correction.
+        && (data().amount == team().amount || !(team().status in ['pending_verification', 'confirmed'])
+            || data().status in ['needs_correction', 'cancelled'])
+        && (data().utr == team().utr || data().utr == null);
+      // Approval (into 'confirmed') must name the exact UTR, amount and payment version that are on record now,
+      // so an admin acting on an older view is refused. Approval fields change only on that transition.
+      function approvalOk() {
+        return (data().status == 'confirmed' && team().status != 'confirmed')
+          ? (entry(data().lastActivityId).action == 'payment.confirm'
+             && team().status == 'pending_verification'
+             && data().utr == team().utr && data().amount == team().amount
+             && data().confirmedUtr == team().utr && data().confirmedAmount == team().amount
+             && data().confirmedVersion == team().get('paymentVersion', 0)
+             && data().confirmedAt == request.time)
+          : (entry(data().lastActivityId).action != 'payment.confirm'
+             && !changed().hasAny(['confirmedUtr', 'confirmedAmount', 'confirmedVersion']));
+      }
+
+      allow delete: if false;
+
+      // Full member details: lead and admins only. Teammates see names via the team doc.
+      match /private/{docId} {
+        allow get: if docId == 'contact' && ((verified() && get(teamPath(teamId)).data.leadUid == me()) || isAdmin());
+        allow create: if docId == 'contact' && verified()
+          && !exists(teamPath(teamId))
+          && getAfter(teamPath(teamId)).data.leadUid == me()
+          && data().keys().hasOnly(['members'])
+          && membersOk(data().members, getAfter(teamPath(teamId)).data)
+          && data().members[0].email == myEmail();
+        allow update: if docId == 'contact' && isAdmin()
+          && data().keys().hasOnly(['members', 'lastActivityId']) && logged('team', teamId, TEAM_ACTIONS())
+          && membersOk(data().members, getAfter(teamPath(teamId)).data);
+        allow delete: if false;
+      }
+    }
+
+    // Collection-group read of every team's contact record for the admin participant list / CSV.
+    match /{path=**}/private/{docId} {
+      allow list: if isAdmin();
+    }
+
+    // Mirrors functions/registration-rules.js. Written as one regex per field to stay under the
+    // 1,000-expression budget for a 5-member team.
+    function memberOk(x0, name) {
+      let x = x0;
+      return x is map
+        && x.keys().hasOnly(['name', 'email', 'phone', 'institution', 'year', 'degree', 'degreeOther', 'department'])
+        && x.name == name
+        && x.email is string && x.email.matches('^[^ @A-Z]{1,128}@[^ @A-Z]{1,120}[.][^ @A-Z]{1,60}$')
+        && x.phone is string && x.phone.matches('^[0-9]{10}$')
+        && x.institution is string && x.institution.matches('^[^ ].{1,119}$')
+        && x.department is string && x.department.matches('^[^ ].{1,119}$')
+        && x.year is string && x.year.matches('^([1-5]|6[+])$')
+        && x.degree is string && x.degree.matches('^(B[.]Tech|B[.]E[.]|B[.]Sc[.]|BCA|B[.]Com|BBA|B[.]A[.]|M[.]Tech|M[.]E[.]|M[.]Sc[.]|MCA|MBA|M[.]A[.]|Diploma|Ph[.]D[.]|Other)$')
+        && x.degreeOther is string && (x.degree == 'Other' ? x.degreeOther.matches('^[^ ].{1,79}$') : x.degreeOther == '');
+    }
+    function memberAt(m, roster, i) { return i >= m.size() || memberOk(m[i], roster[i]); }
+    function membersOk(m0, team0) {
+      let m = m0;
+      let team = team0;
+      return m is list && m.size() == team.teamSize
+        && memberAt(m, team.roster, 0) && memberAt(m, team.roster, 1) && memberAt(m, team.roster, 2)
+        && memberAt(m, team.roster, 3) && memberAt(m, team.roster, 4)
+        && distinctEmails(m);
+    }
+    // Distinct roster emails (max 5 members): missing slots get placeholders that can't be emails, so the set of
+    // all five has five entries exactly when the real emails are pairwise different.
+    function emailAt(m, i) { return i < m.size() ? m[i].email : '#' + string(i); }
+    function distinctEmails(m) {
+      return [emailAt(m, 0), emailAt(m, 1), emailAt(m, 2), emailAt(m, 3), emailAt(m, 4)].toSet().size() == 5;
+    }
+
+    // ---------- invites (one per non-lead member) ----------
+    // The lead naming an email grants nothing: only an account whose verified email matches can accept.
+    match /invites/{inviteId} {
+      allow get, list: if verified() && (resource.data.email == myEmail() || isAdmin());
+      allow get: if verified() && get(teamPath(resource.data.teamId)).data.leadUid == me();
+      // Lead (or an admin correcting an email) names the invitee; the email must match the roster contact.
+      function inviteOk() {
+        return data().keys().hasOnly(['teamId', 'slot', 'email', 'teamName'])
+          && data().slot in ['1', '2', '3', '4']
+          && inviteId == data().teamId + '_' + data().slot
+          && int(data().slot) < getAfter(teamPath(data().teamId)).data.teamSize
+          && data().teamName == getAfter(teamPath(data().teamId)).data.name
+          && data().email == getAfter(contactPath(data().teamId)).data.members[int(data().slot)].email;
+      }
+      allow create: if verified() && inviteOk()
+        && (get(teamPath(request.resource.data.teamId)).data.leadUid == me()
+            || (isAdmin() && teamLoggedNow(request.resource.data.teamId)));
+      allow update: if isAdmin() && inviteOk() && data().teamId == resource.data.teamId && teamLoggedNow(data().teamId);
+      // Removed only by an audited team edit that shrank the team below this slot.
+      allow delete: if isAdmin() && teamLoggedNow(resource.data.teamId)
+        && int(resource.data.slot) >= getAfter(teamPath(resource.data.teamId)).data.teamSize;
+    }
+
+    // ---------- UTR claims (doc id = the 12-digit UTR; existence blocks reuse across teams) ----------
+    match /utrs/{utr} {
+      allow get, list: if isAdmin();
+      allow create: if verified() && utr.matches('^[0-9]{12}$')
+        && data().keys().hasOnly(['teamId', 'at']) && data().at == request.time
+        && getAfter(teamPath(data().teamId)).data.leadUid == me()
+        && getAfter(teamPath(data().teamId)).data.utr == utr
+        && getAfter(teamPath(data().teamId)).data.status == 'pending_verification'
+        && get(configPath()).data.get('paymentEnabled', false) == true;
+      allow update: if false;
+      // Released only by an audited correction request on the owning team.
+      allow delete: if isAdmin() && teamLoggedNow(resource.data.teamId)
+        && getAfter(teamPath(resource.data.teamId)).data.status == 'needs_correction';
+    }
+
+    // ---------- displayed team references (doc id = reference; existence blocks reuse) ----------
+    match /teamRefs/{ref} {
+      allow get, list: if isAdmin();
+      // Reserved by the lead in the team-creation batch.
+      allow create: if verified() && data().keys().hasOnly(['teamId']) && data().teamId is string
+        && !exists(teamPath(data().teamId))
+        && getAfter(teamPath(data().teamId)).data.leadUid == me()
+        && getAfter(teamPath(data().teamId)).data.reference == ref;
+      // Backfill for references issued before reservations existed (logged admin action).
+      allow create: if isAdmin() && data().keys().hasOnly(['teamId', 'lastActivityId']) && data().teamId is string
+        && get(teamPath(data().teamId)).data.reference == ref
+        && logged('config', 'teamRefs', ['references.reserve']);
+      allow update, delete: if false;
+    }
+
+    // ---------- activity history (append-only) ----------
+    match /activity/{id} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin()
+        && data().keys().hasOnly(['actorUid', 'actorEmail', 'action', 'targetType', 'targetId', 'summary', 'at'])
+        && data().actorUid == me() && data().actorEmail == myEmail() && data().at == request.time
+        && str(data().action, 2, 40) && data().targetType in ['team', 'admin', 'statement', 'release', 'config', 'payment']
+        && str(data().targetId, 1, 200) && data().summary is string && data().summary.size() <= 2000;
+      allow update, delete: if false;
+    }
+
+    // ---------- problem statements ----------
+    // Drafts are never readable by participants. Releases are frozen copies made by one admin action.
+    // A non-map or non-string value makes keys()/matches()/trim() error, and an evaluation error denies the write.
+    function psOk(p0) {
+      let p = p0;
+      return p.keys().hasOnly(['psId', 'title', 'category', 'description', 'requirements', 'deliverables'])
+        && p.psId.matches('^[A-Z0-9-]{2,16}$')
+        && p.title.trim().size() >= 3 && p.title.size() <= 160
+        && p.category.trim().size() >= 2 && p.category.size() <= 60
+        && p.description.trim().size() >= 10 && p.description.size() <= 6000
+        && p.requirements is string && p.requirements.size() <= 4000
+        && p.deliverables is string && p.deliverables.size() <= 4000;
+    }
+    match /psDrafts/{psId} {
+      allow get, list: if isAdmin();
+      allow create, update: if isAdmin() && logged('statement', psId, ['statement.create', 'statement.edit', 'statement.select', 'statement.unselect'])
+        && data().keys().hasOnly(['psId', 'title', 'category', 'description', 'requirements', 'deliverables',
+                                  'selected', 'updatedAt', 'updatedBy', 'lastActivityId'])
+        && data().psId == psId && psOk({
+             'psId': data().psId, 'title': data().title, 'category': data().category, 'description': data().description,
+             'requirements': data().requirements, 'deliverables': data().deliverables })
+        && data().selected is bool && data().updatedAt == request.time && data().updatedBy == me();
+      allow delete: if isAdmin()
+        && entryOk('del-' + psId + '-' + resource.data.get('lastActivityId', 'none'), 'statement', psId, ['statement.delete']);
+    }
+    match /psReleases/{releaseId} {
+      function participantCanRead() {
+        return verified()
+          && get(userPath(me())).data.teamId is string
+          && get(teamPath(get(userPath(me())).data.teamId)).data.track == 'hackathon'
+          && get(teamPath(get(userPath(me())).data.teamId)).data.status != 'cancelled'
+          && get(teamPath(get(userPath(me())).data.teamId)).data.links.values().hasAny([me()]);
+      }
+      allow get: if isAdmin() || participantCanRead();
+      allow list: if isAdmin();
+      // A release is a manifest plus one document per statement. Each statement is validated on its own write
+      // (a single batch can't validate 20 under the 1,000-expression budget), staged under items/ before the
+      // manifest exists. The manifest and the publicConfig pointer are written in one logged batch; from then on
+      // the release is frozen. Older releases that carry an `items` array stay readable as they are.
+      allow create: if isAdmin() && logged('release', releaseId, ['statements.release'])
+        && data().keys().hasOnly(['psIds', 'releasedAt', 'releasedBy', 'lastActivityId'])
+        && data().psIds is list && data().psIds.size() >= 1 && data().psIds.size() <= 20
+        && data().psIds.toSet().size() == data().psIds.size()
+        && data().releasedAt == request.time && data().releasedBy == me()
+        && getAfter(configPath()).data.currentRelease == releaseId;
+      allow update, delete: if false;
+
+      match /items/{psId} {
+        function manifest() { return /databases/$(database)/documents/psReleases/$(releaseId); }
+        allow get: if isAdmin() || (participantCanRead() && get(manifest()).data.psIds.hasAny([psId]));
+        allow list: if isAdmin();
+        allow create: if isAdmin() && !exists(manifest()) && data().psId == psId && psOk(data());
+        allow update, delete: if false;
+      }
+    }
+
+    // ---------- public portal config ----------
+    match /publicConfig/portal {
+      allow get: if verified();
+      function settingsOk() {
+        return data().keys().hasOnly(['currentRelease', 'releasedAt', 'registrationOpen', 'paymentEnabled', 'payeeName', 'lastActivityId'])
+          && data().registrationOpen is bool && data().paymentEnabled is bool
+          && data().payeeName is string && data().payeeName.size() <= 120;
+      }
+      allow create: if isAdmin() && settingsOk() && logged('config', 'portal', ['config.update'])
+        && data().currentRelease == null && data().releasedAt == null;
+      // Settings change only the settings fields; a release changes only the release fields. Neither can
+      // carry stale values of the other's fields.
+      allow update: if isAdmin() && settingsOk() && (
+        (changed().hasOnly(['registrationOpen', 'paymentEnabled', 'payeeName', 'lastActivityId'])
+          && logged('config', 'portal', ['config.update']))
+        || (changed().hasOnly(['currentRelease', 'releasedAt', 'lastActivityId'])
+          && data().currentRelease is string && data().releasedAt == request.time
+          && logged('release', data().currentRelease, ['statements.release'])
+          && !exists(/databases/$(database)/documents/psReleases/$(data().currentRelease))
+          && existsAfter(/databases/$(database)/documents/psReleases/$(data().currentRelease))));
+      allow delete: if false;
+    }
+
+    // Everything else — including legacy `registrations` and hashed `paymentReferences` written by the old
+    // Cloud Function — stays closed to browsers.
   }
 }

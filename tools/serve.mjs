@@ -1,5 +1,6 @@
 // Local static server that applies vercel.json headers (incl. CSP) and cleanUrls.
-// Run: node tools/serve.mjs [port] [--registration]
+// Run: node tools/serve.mjs [port] [--emulators] [--registration] [--concepts]
+// --emulators lets the portal reach the local Auth (9099) and Firestore (8180) emulators by widening connect-src locally.
 import { createServer } from "node:http";
 import { readFileSync, readFile, existsSync } from "node:fs";
 import { dirname, extname, join, resolve } from "node:path";
@@ -8,6 +9,10 @@ import { fileURLToPath } from "node:url";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const port = +process.argv[2] || 5174;
 const registration = process.argv.includes('--registration');
+const concepts = process.argv.includes('--concepts');
+const emulators = process.argv.includes('--emulators');
+const EMULATOR_ORIGINS = 'http://127.0.0.1:9099 http://127.0.0.1:8180';
+const setHeader = (res, key, value) => res.setHeader(key, emulators && key === 'Content-Security-Policy' ? value.replace('connect-src ', `connect-src ${EMULATOR_ORIGINS} `).replace(' upgrade-insecure-requests', '') : value);
 const cfg = JSON.parse(readFileSync(join(root, "vercel.json"), "utf8"));
 const types = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".webp": "image/webp", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".json": "application/json" };
 const match = (src) => new RegExp("^" + src.replace(/\(\.\*\)/g, "(.*)") + "$");
@@ -52,17 +57,21 @@ createServer((req, res) => {
   if (p === '/api/registration') return void forwardRegistration(req, res);
   if (p === "/__reduce.js") { res.setHeader("Content-Type", "text/javascript"); return res.end(REDUCE_SHIM); }
   if ((p === "/" || p === "/index.html") && /[?&]reduce=1/.test(req.url)) {
-    for (const h of cfg.headers || []) if (match(h.source).test(p)) for (const kv of h.headers) res.setHeader(kv.key, kv.value);
+    for (const h of cfg.headers || []) if (match(h.source).test(p)) for (const kv of h.headers) setHeader(res, kv.key, kv.value);
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     return res.end(readFileSync(join(root, "index.html"), "utf8").replace("<head>", '<head><script src="/__reduce.js"></script>'));
   }
-  for (const h of cfg.headers || []) if (match(h.source).test(p)) for (const kv of h.headers) res.setHeader(kv.key, kv.value);
+  for (const h of cfg.headers || []) if (match(h.source).test(p)) for (const kv of h.headers) setHeader(res, kv.key, kv.value);
   let f = join(root, p.endsWith("/") ? p + "index.html" : p);
-  if ((!f.startsWith(root + '\\') && !f.startsWith(root + '/')) || /[\\/]\.|[\\/](src|tools|functions|docs)([\\/]|$)|[\\/](firebase\.json|firestore\.rules|DEPLOY\.md)$|\.log$/i.test(f.slice(root.length))) { res.writeHead(404); return res.end(); }
+  // --concepts: dev-only exposure of the internal portal design preview (docs/ stays blocked otherwise).
+  const concept = concepts && /^[\\/]docs[\\/]portal-concepts[\\/][\w.-]+$/.test(f.slice(root.length));
+  if ((!f.startsWith(root + '\\') && !f.startsWith(root + '/')) || !concept && /[\\/]\.|[\\/](src|tools|functions|docs|dev|node_modules)([\\/]|$)|[\\/](firebase\.json|firestore\.rules|DEPLOY\.md)$|\.log$/i.test(f.slice(root.length))) { res.writeHead(404); return res.end(); }
   if (!existsSync(f) && existsSync(f + ".html")) f += ".html";
   readFile(f, (err, buf) => {
     if (err) { res.writeHead(404); return res.end("not found"); }
     res.setHeader("Content-Type", types[extname(f)] || "application/octet-stream");
+    // Local only: always revalidate pages and modules so an edited registration/dashboard script is never stale.
+    if (!res.hasHeader("Cache-Control")) res.setHeader("Cache-Control", "no-cache");
     res.end(buf);
   });
 }).listen(port, "127.0.0.1", () => console.log(`http://127.0.0.1:${port}`));

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#060709">
+  <meta name="color-scheme" content="dark">
+  <meta name="robots" content="noindex">
+  <meta name="description" content="Sign in to CyberFest 2027: your team portal, or the organiser panel.">
+  <title>Sign in · CyberFest 2027</title>
+  <link rel="icon" type="image/webp" href="/assets/emblem-480.webp">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&amp;family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap">
+  <link rel="stylesheet" href="/portal/portal.css">
+  <script type="module" src="/login/login.js"></script>
+</head>
+<body data-state="loading">
+  <a class="skip" href="#door">Skip to sign in</a>
+  <div class="loading" id="loading" role="status">Checking your session…</div>
+  <main id="door" class="door" hidden>
+    <div class="bird-slot" data-wing="L"></div>
+    <div class="door-main">
+      <a class="brand" href="/" aria-label="CyberFest 2027 home"><span class="mk" aria-hidden="true"></span>CyberFest <b>2027</b></a>
+
+      <!-- Sign in / create account -->
+      <section id="view-auth" aria-labelledby="auth-title">
+        <h1 class="cc-h" id="auth-title">One door<span>.</span></h1>
+        <p class="lede" id="auth-lede">CTF, Hackathon or organiser: sign in once and we'll take you to your side.</p>
+        <form class="auth" id="auth-form" novalidate>
+          <div class="seg" role="group" aria-label="Account">
+            <button type="button" data-mode="signin" aria-pressed="true">Sign in</button>
+            <button type="button" data-mode="create" aria-pressed="false">Create account</button>
+          </div>
+          <div class="field">
+            <label for="email">Email</label>
+            <input id="email" name="email" type="email" autocomplete="email" inputmode="email" required maxlength="254" spellcheck="false">
+          </div>
+          <div class="field">
+            <label for="password">Password</label>
+            <input id="password" name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128" aria-describedby="password-hint">
+            <span class="hint" id="password-hint" data-show="create" hidden>At least 8 characters. We'll email you a confirmation link.</span>
+          </div>
+          <p class="notice" id="auth-notice" role="alert" hidden></p>
+          <button class="btn solid big wide" id="auth-submit" type="submit">Sign in</button>
+          <div class="auth-foot"><button type="button" class="link" id="to-forgot" data-show="signin">Forgot password?</button></div>
+        </form>
+      </section>
+
+      <!-- Forgot password -->
+      <section id="view-forgot" aria-labelledby="forgot-title" hidden>
+        <h1 class="cc-h sm" id="forgot-title">Reset password<span>.</span></h1>
+        <p class="lede">Enter your account email. If it's registered, we'll send a link to set a new password.</p>
+        <form class="auth" id="forgot-form" novalidate>
+          <div class="field">
+            <label for="forgot-email">Email</label>
+            <input id="forgot-email" type="email" autocomplete="email" inputmode="email" required maxlength="254" spellcheck="false">
+          </div>
+          <p class="notice" id="forgot-notice" role="alert" hidden></p>
+          <button class="btn solid big wide" id="forgot-submit" type="submit">Send reset link</button>
+          <div class="auth-foot"><button type="button" class="link" data-back>Back to sign in</button></div>
+        </form>
+      </section>
+
+      <!-- Signed in, email not confirmed -->
+      <section id="view-verify" aria-labelledby="verify-title" hidden>
+        <h1 class="cc-h sm" id="verify-title">Check your inbox<span>.</span></h1>
+        <p class="lede">We sent a confirmation link to <b class="mono" id="verify-email"></b>. Open it, then come back here.</p>
+        <div class="auth">
+          <p class="notice" id="verify-notice" role="alert" hidden></p>
+          <button class="btn solid big wide" id="verify-done" type="button">I've confirmed it</button>
+          <div class="auth-foot">
+            <button type="button" class="link" id="verify-resend">Send the link again</button>
+            <button type="button" class="link" id="verify-out">Use a different email</button>
+          </div>
+        </div>
+        <p class="fine">Nothing arrived? Check spam or promotions. Your account can't register or join a team until the email is confirmed.</p>
+      </section>
+
+      <a class="back" href="/">← Back to site</a>
+    </div>
+    <div class="bird-slot" data-wing="R"></div>
+  </main>
+</body>
+</html>

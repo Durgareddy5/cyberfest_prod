@@ -21,7 +21,7 @@ const match = (src) => new RegExp("^" + src.replace(/\(\.\*\)/g, "(.*)") + "$");
 const REDUCE_SHIM = `(()=>{const m=window.matchMedia.bind(window);window.matchMedia=q=>/prefers-reduced-motion:\\s*reduce/.test(q)?{matches:true,media:q,addListener(){},removeListener(){},addEventListener(){},removeEventListener(){}}:m(q)})();`;
 
 // Runs the same handlers Vercel deploys from api/. They need the Firebase key and ADMIN_EMAILS in .env (see README).
-const apis = new Set(['registration', 'team', 'me']);
+const apis = new Set(['registration', 'team', 'me', 'admin']);
 async function serveApi(name, req, res) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');

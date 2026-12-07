@@ -47,7 +47,7 @@ the free **Spark** plan: do not upgrade to Blaze. Everything below is done in th
 9. Set `enabled` to `true` in Firestore, complete one test registration on the preview with a made-up 12-digit UTR
    and any screenshot, and confirm documents appear under `registrations`, `paymentReferences`, `paymentScreenshots`
    and `teamMembers`. Delete those test documents afterwards.
-10. Release to production (below). Set `enabled` to `false` at any time to close registration.
+10. Release to production (below). Organisers open and close registration from `/organiser/`; setting `enabled` in Firestore also works.
 
 Spark limits (per day: 50,000 reads, 20,000 writes) are far above what registration uses. If they were ever
 exceeded, requests fail until the daily reset; there is never a charge. Functions run in Mumbai (`bom1`, set in

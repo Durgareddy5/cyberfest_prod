@@ -19,13 +19,14 @@ Open [CyberFest locally](http://localhost:5174/). The site files come ready to s
 Teams register and check their status with Google sign-in. Organisers are the Google accounts listed in `ADMIN_EMAILS`.
 
 1. **Register** (`/registration/`): the team leader signs in with Google and is always member 1. They choose a track, enter the team and each member's Google account email, and review.
-2. **Payment step**: the team is saved as a private draft and its members are reserved for 60 minutes. The leader pays with the QR and submits the 12-digit UTR. Only then is the team registered. Unpaid drafts never count and are discarded when registration closes.
-3. **Team page** (`/dashboard/`): any member logs in. While the payment is under verification they see only the track, status and reference. After an organiser verifies the payment (status `confirmed`) the full team page opens. If the payment is rejected, members see the reason and may submit a corrected UTR while registration is open.
+2. **Payment step**: the team is saved as a private draft and its members are reserved for 60 minutes. The leader pays with the QR and submits the 12-digit UTR with a screenshot of the payment. Only then is the team registered. Unpaid drafts never count and are discarded when registration closes.
+3. **Team page** (`/dashboard/`): any member logs in. While the payment is under verification they see only the track, status and reference. After an organiser verifies the payment (status `confirmed`) the full team page opens. If the payment is rejected, members see the reason and may submit a corrected UTR and screenshot while registration is open.
+4. **Organiser desk** (`/organiser/`): organisers log in with the same button. They see every registered team (never drafts), compare each UTR and screenshot with the accounts statement, then confirm (onboard) or reject with a reason, one team at a time. They also open and close registration, remove a team, remove all still-rejected teams after closing, and export the shown teams as a teams CSV or a members CSV.
 
 Each person can be on only one team, across CTF and Hackathon. The server enforces this, the 60-minute reservation and unique UTRs inside Firestore transactions. Browsers cannot read or write Firestore directly: [firestore.rules](firestore.rules) denies all client access, and every request goes through the API in [api/](api/).
 
-- In Firestore, `publicConfig/payment` holds `enabled` (Boolean), `payeeName` (String) and `qrImageUrl` (String). Set `enabled` to `false` to close registration: new teams, edits and payments stop, while submitted payments can still be verified.
-- Until the organiser dashboard exists, verify a team in the Firebase console: open `registrations/<id>` and set `status` to `confirmed`, or to `rejected` with a `rejectionReason` (String).
+- In Firestore, `publicConfig/payment` holds `enabled` (Boolean), `payeeName` (String) and `qrImageUrl` (String). The organiser desk's Open/Close switch sets `enabled`. Closing stops new teams, edits and payments and deletes unpaid drafts, while submitted payments can still be verified.
+- Payment screenshots are kept in `paymentScreenshots/<registration id>` (a JPG of at most 600 KB, shrunk in the browser).
 - See [DEPLOY.md](DEPLOY.md) for the one-time setup, done entirely in the Firebase and Vercel websites.
 
 ### Try it locally

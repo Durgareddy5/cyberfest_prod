@@ -15,6 +15,7 @@ const { auth, database } = await import('../api/_firebase.js');
 const registration = (await import('../api/registration.js')).handle;
 const team = (await import('../api/team.js')).handle;
 const me = (await import('../api/me.js')).handle;
+const admin = (await import('../api/admin.js')).handle;
 const { Timestamp } = await import('firebase-admin/firestore');
 const { draftRef, memberRef, registrationRef, screenshotRef, utrRef } = await import('../api/_team.js');
 const db = database();
@@ -244,6 +245,108 @@ await check('after closing: a rejected team cannot send a new UTR, but still see
   assert.equal(seen.body.canResubmit, false);
   assert.equal(seen.body.amount, undefined);
   assert.equal((await call(team, 'POST', '/api/team?operation=resubmit', 'frank', { transactionReference: '666666666666', paymentScreenshot: shot })).status, 503);
+});
+
+console.log('Organiser');
+const adminCall = (method, operation, who, body) => call(admin, method, `/api/admin?operation=${operation}`, who, body);
+
+await check('only organisers can use the organiser API', async () => {
+  assert.equal((await adminCall('GET', 'overview')).status, 401);
+  const refused = await adminCall('GET', 'overview', 'bob');
+  assert.equal(refused.status, 403);
+  assert.equal((await adminCall('POST', 'confirm', 'alice', { id: (await token('alice')).uid, status: 'confirmed' })).status, 403);
+});
+
+await check('organisers can open registration', async () => {
+  const r = await adminCall('POST', 'registration', 'organiser', { open: true });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.registration.open, true);
+});
+
+let lena;
+await check('the overview lists registered teams but never drafts', async () => {
+  assert.equal((await call(registration, 'POST', '/api/registration?operation=hold', 'kate', teamOf('ctf', 'Kate Draft', ['kate']))).status, 200);
+  assert.equal((await call(registration, 'POST', '/api/registration?operation=hold', 'lena', teamOf('hackathon', 'Lena Labs', ['lena', 'mia', 'noor']))).status, 200);
+  assert.equal((await call(registration, 'POST', '/api/registration?operation=pay', 'lena', { transactionReference: '777777777777', paymentScreenshot: shot })).status, 201);
+  lena = (await token('lena')).uid;
+  const r = await adminCall('GET', 'overview', 'organiser');
+  assert.equal(r.status, 200);
+  const names = r.body.teams.map((t) => t.teamName);
+  assert.ok(names.includes('Lena Labs'));
+  assert.ok(!names.includes('Kate Draft'), 'drafts are never listed');
+  const listed = r.body.teams.find((t) => t.id === lena);
+  assert.equal(listed.status, 'pending_verification');
+  assert.equal(listed.utr, '777777777777');
+  assert.equal(listed.members.length, 3);
+});
+
+await check('organisers see the payment screenshot', async () => {
+  const r = await adminCall('GET', `screenshot&id=${lena}`, 'organiser');
+  assert.equal(r.status, 200);
+  assert.ok(r.body.image.startsWith('data:image/jpeg;base64,'));
+  assert.equal(r.body.transactionReference, '777777777777');
+  assert.equal(r.body.uploadedBy, 'lena@example.com');
+});
+
+await check('a rejection needs a reason, and decisions on a changed team are refused', async () => {
+  assert.equal((await adminCall('POST', 'reject', 'organiser', { id: lena, status: 'pending_verification', reason: ' ' })).status, 400);
+  const stale = await adminCall('POST', 'confirm', 'organiser', { id: lena, status: 'rejected' });
+  assert.equal(stale.status, 409);
+  assert.match(stale.body.error, /waiting for verification/);
+});
+
+await check('rejecting shows the reason to the team', async () => {
+  const r = await adminCall('POST', 'reject', 'organiser', { id: lena, status: 'pending_verification', reason: 'UTR not in the statement.' });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.team.status, 'rejected');
+  assert.equal(r.body.team.rejectedBy, 'organiser@example.com');
+  const seen = await call(team, 'GET', '/api/team', 'mia');
+  assert.equal(seen.body.state, 'rejected');
+  assert.equal(seen.body.reason, 'UTR not in the statement.');
+  const again = await adminCall('POST', 'reject', 'organiser', { id: lena, status: 'pending_verification', reason: 'Twice.' });
+  assert.equal(again.status, 409, 'a second organiser cannot reject it again');
+  assert.match(again.body.error, /rejected by organiser@example.com/);
+});
+
+await check('a rejected payment can still be confirmed: the team is onboarded', async () => {
+  const r = await adminCall('POST', 'confirm', 'organiser', { id: lena, status: 'rejected' });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.team.status, 'confirmed');
+  assert.equal(r.body.team.verifiedBy, 'organiser@example.com');
+  assert.equal(r.body.team.rejectionReason, '');
+  const seen = await call(team, 'GET', '/api/team', 'noor');
+  assert.equal(seen.body.state, 'onboarded');
+  assert.equal(seen.body.teamName, 'Lena Labs');
+  assert.equal((await adminCall('POST', 'confirm', 'organiser', { id: lena, status: 'confirmed' })).status, 409);
+});
+
+await check('rejected teams can be removed in bulk only after closing', async () => {
+  assert.equal((await adminCall('POST', 'removeRejected', 'organiser', {})).status, 409);
+  const closed = await adminCall('POST', 'registration', 'organiser', { open: false });
+  assert.equal(closed.status, 200);
+  assert.equal(closed.body.registration.open, false);
+  assert.ok(closed.body.discarded >= 1, 'unpaid drafts are discarded');
+  assert.equal((await draftRef(db, (await token('kate')).uid).get()).exists, false);
+  assert.equal((await memberRef(db, 'kate@example.com').get()).exists, false, 'its reservation is released');
+  const r = await adminCall('POST', 'removeRejected', 'organiser', {});
+  assert.equal(r.status, 200);
+  assert.equal(r.body.removed, 1);
+  assert.equal((await registrationRef(db, (await token('dave')).uid).get()).exists, false);
+  assert.equal((await memberRef(db, 'frank@example.com').get()).exists, false, 'its members are freed');
+  assert.equal((await call(team, 'GET', '/api/team', 'frank')).body.state, 'none');
+});
+
+await check('removing a team deletes its payment records and frees its members', async () => {
+  const r = await adminCall('POST', 'remove', 'organiser', { id: lena });
+  assert.equal(r.status, 200);
+  assert.equal((await registrationRef(db, lena).get()).exists, false);
+  assert.equal((await utrRef(db, '777777777777').get()).exists, false);
+  assert.equal((await screenshotRef(db, lena).get()).exists, false);
+  assert.equal((await memberRef(db, 'mia@example.com').get()).exists, false);
+  assert.equal((await adminCall('POST', 'remove', 'organiser', { id: lena })).status, 404);
+  const listed = (await adminCall('GET', 'overview', 'organiser')).body.teams.map((t) => t.teamName);
+  assert.ok(!listed.includes('Lena Labs'));
+  assert.ok(listed.includes('Byte Busters'), 'other teams are untouched');
 });
 
 console.log(`\n${passed} checks passed.`);

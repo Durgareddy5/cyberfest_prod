@@ -3,7 +3,7 @@
   "regions": ["bom1"],
   "headers": [
     {
-      "source": "/((?!(?:login|registration|dashboard)(?:/|$)).*)",
+      "source": "/((?!(?:login|registration|dashboard|organiser)(?:/|$)).*)",
       "headers": [
         {
           "key": "Content-Security-Policy",
@@ -32,7 +32,7 @@
       ]
     },
     {
-      "source": "/(login|registration|dashboard)(|/.*)",
+      "source": "/(login|registration|dashboard|organiser)(|/.*)",
       "headers": [
         {
           "key": "Content-Security-Policy",

@@ -4,7 +4,8 @@
 // - Production: FIREBASE_SERVICE_ACCOUNT holds the full service account key JSON (a Vercel environment variable).
 // - Or: FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY, three fields copied from that key.
 // - Local, against the live project: FIREBASE_SERVICE_ACCOUNT_FILE may instead give the key file's path (see .env.local).
-// - Local registration tests: FIRESTORE_EMULATOR_HOST points at the Firestore emulator and no key is needed.
+// - Automated API tests (tools/test-api.mjs): FIRESTORE_EMULATOR_HOST and FIREBASE_AUTH_EMULATOR_HOST point at
+//   the Firebase emulators and no key is needed.
 import { readFileSync } from 'node:fs';
 import { cert, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
@@ -62,6 +63,31 @@ export function adminEmails() {
 export const json = (status, body) => new Response(JSON.stringify(body), {
   status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
 });
+
+// The signed-in person, from the Firebase ID token the browser sends after Google sign-in.
+// Returns null for a missing, expired or forged token. The server never trusts the browser about who someone is.
+export async function verifiedUser(request) {
+  const header = request.headers.get('authorization') || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  if (!token) return null;
+  try {
+    const decoded = await auth().verifyIdToken(token);
+    // Google accounts are always verified; anything else is refused.
+    if (!decoded.email || decoded.email_verified !== true) return null;
+    return { uid: decoded.uid, email: decoded.email.toLowerCase(), name: typeof decoded.name === 'string' ? decoded.name.slice(0, 120) : '' };
+  } catch (error) {
+    if (error?.config) throw error;
+    return null;
+  }
+}
+
+// Reads a small JSON request body. Returns [body] or [null, Response] when the request is unusable.
+export async function jsonBody(request, limit = 20000) {
+  if (!(request.headers.get('content-type') || '').toLowerCase().startsWith('application/json')) return [null, json(415, { error: 'Use JSON.' })];
+  const text = await request.text();
+  if (text.length > limit) return [null, json(413, { error: 'Request too large.' })];
+  try { return [text ? JSON.parse(text) : {}]; } catch { return [null, json(400, { error: 'Use JSON.' })]; }
+}
 
 // Log only the error type, never participant data, tokens or payment references.
 export function logError(scope, error) {

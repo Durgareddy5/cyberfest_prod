@@ -5,10 +5,9 @@
   "scripts": {
     "start": "node tools/serve.mjs",
     "dev": "node tools/serve.mjs",
-    "dev:registration": "node tools/serve.mjs 4194 --registration",
-    "emulator": "npx --yes firebase-tools@15.37.0 emulators:start --project demo-cyberfest-2027 --only firestore",
-    "seed": "node tools/seed-registration.mjs",
-    "build:auth": "node tools/build-auth.mjs"
+    "emulator": "npx --yes firebase-tools@13.35.1 emulators:start --project demo-cyberfest-2027 --only firestore,auth",
+    "build:auth": "node tools/build-auth.mjs",
+    "test:api": "node tools/test-api.mjs"
   },
   "dependencies": {
     "firebase-admin": "14.5.1"

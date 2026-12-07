@@ -7,10 +7,11 @@
     "dev": "node tools/serve.mjs",
     "emulator": "npx --yes firebase-tools@13.35.1 emulators:start --project demo-cyberfest-2027 --only firestore,auth",
     "build:auth": "node tools/build-auth.mjs",
-    "test:api": "node tools/test-api.mjs"
+    "test:api": "node tools/test-api.mjs",
+    "check:deploy": "node tools/check-deploy.mjs"
   },
   "dependencies": {
-    "firebase-admin": "14.5.1"
+    "firebase-admin": "13.10.0"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

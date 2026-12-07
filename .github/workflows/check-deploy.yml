@@ -1,0 +1,23 @@
+# Runs on every pull request into main: loads the API the way Vercel runs it (see tools/check-deploy.mjs).
+# A red ✗ means the live site's API would crash after merging, usually because of a package upgrade.
+name: Vercel API check
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check-deploy:
+    name: API starts on Vercel
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm run check:deploy

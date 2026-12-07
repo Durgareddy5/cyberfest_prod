@@ -4,12 +4,6 @@ import { api, onUser, signIn, signOut } from '/login/auth.js';
 
 const content = document.getElementById('login-content');
 const notice = document.getElementById('notice');
-const statusLabels = {
-  awaiting_payment: 'Awaiting payment',
-  pending_verification: 'Payment pending verification',
-  confirmed: 'Confirmed',
-  rejected: 'Payment rejected',
-};
 const googleMark = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
 
 function element(tag, attributes = {}, ...children) {
@@ -61,28 +55,12 @@ function organiserView(me) {
     element('div', { class: 'actions' }, button('Sign out', leave, 'secondary')));
 }
 
-function teamView(me) {
-  const list = element('div', { class: 'teams' }, ...me.teams.map((team) => element('article', { class: 'team' },
-    element('h3', {}, team.teamName, element('span', { class: 'tag' }, team.track)),
-    element('dl', { class: 'review' },
-      element('div', { class: 'ref' }, element('dt', {}, 'Reference'), element('dd', {}, team.reference)),
-      element('div', {}, element('dt', {}, 'Status'), element('dd', {}, statusLabels[team.status] || team.status)),
-      element('div', {}, element('dt', {}, 'Your role'), element('dd', {}, team.leader ? 'Team leader' : 'Team member'))))));
-  return element('div', { class: 'view' },
-    element('p', { class: 'role' }, 'Team member'),
-    element('h2', {}, `Welcome${me.name ? ', ' + me.name.split(' ')[0] : ''}.`),
-    account(me),
-    list,
-    element('p', { class: 'soon' }, 'Your full team dashboard is on its way.'),
-    element('div', { class: 'actions' }, button('Sign out', leave, 'secondary')));
-}
-
 function notRegisteredView(me) {
   return element('div', { class: 'view' },
     element('p', { class: 'role none' }, 'Not registered'),
     element('h2', {}, 'You are not on a registered team.'),
     account(me),
-    element('p', { class: 'lead' }, 'If your team leader registered you with a different email, sign out and use that Google account. Otherwise, register a team to take part.'),
+    element('p', { class: 'lead' }, 'A team appears here once its leader has paid and submitted the payment reference. If your leader registered you with a different email, sign out and use that Google account.'),
     element('div', { class: 'actions' },
       element('a', { class: 'action', href: '/registration/' }, 'Register a team', element('span', { class: 'arrow', 'aria-hidden': 'true' }, '→')),
       button('Use another account', leave, 'secondary')));
@@ -129,7 +107,9 @@ async function load(user) {
   try {
     const me = await api('/api/me');
     if (me.role === 'admin') show(organiserView(me));
-    else if (me.role === 'team') show(teamView(me));
+    // Team members have their own page; a leader with an unpaid draft goes back to the payment step.
+    else if (me.role === 'team') location.replace('/dashboard/');
+    else if (me.role === 'draft') location.replace('/registration/');
     else show(notRegisteredView(me));
   } catch (error) {
     if (error.status === 401) { await signOut(); message(error.message); return; }

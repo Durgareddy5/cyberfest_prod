@@ -39,6 +39,10 @@ export async function api(path, options = {}) {
     headers: { ...options.headers, ...(token ? { Authorization: 'Bearer ' + token } : {}) },
   });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw Object.assign(new Error(data.error || 'Something went wrong. Please try again.'), { status: response.status });
+  // fields: per-field messages to show next to inputs; state: where the server says the person now stands.
+  if (!response.ok) throw Object.assign(new Error(data.error || 'Something went wrong. Please try again.'), { status: response.status, fields: data.fields, state: data.state });
   return data;
 }
+
+// POST a JSON body with the signed-in user's token.
+export const post = (path, body) => api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) });

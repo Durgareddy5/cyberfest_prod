@@ -44,8 +44,9 @@ the free **Spark** plan: do not upgrade to Blaze. Everything below is done in th
 **Test, then open registration**
 8. Open `<preview URL>/api/registration?operation=config`. You should see `{"open":false,...}`.
    A "temporarily unavailable" error means the key is missing or incomplete: check Vercel → the deployment → **Logs**.
-9. Set `enabled` to `true` in Firestore, complete one test registration on the preview with a made-up 12-digit UTR,
-   and confirm documents appear under `registrations` and `paymentReferences`. Delete both test documents afterwards.
+9. Set `enabled` to `true` in Firestore, complete one test registration on the preview with a made-up 12-digit UTR
+   and any screenshot, and confirm documents appear under `registrations`, `paymentReferences`, `paymentScreenshots`
+   and `teamMembers`. Delete those test documents afterwards.
 10. Release to production (below). Set `enabled` to `false` at any time to close registration.
 
 Spark limits (per day: 50,000 reads, 20,000 writes) are far above what registration uses. If they were ever
@@ -55,8 +56,9 @@ exceeded, requests fail until the daily reset; there is never a charge. Function
 ## Login (Google sign-in)
 
 `/login/` signs people in with Google through Firebase Authentication. The server (`api/me.js`) verifies
-each sign-in and decides the role: an email in `ADMIN_EMAILS` is an organiser, an email listed as a member
-of a registered team is a team member, anyone else sees "not registered".
+each sign-in and decides the role: an email in `ADMIN_EMAILS` is an organiser; a member of a registered team
+goes to the team page (`/dashboard/`); a leader with an unpaid draft goes back to the payment step; anyone else
+sees "not registered". Registration (`/registration/`) also starts with Google sign-in.
 
 One-time setup:
 1. **Firebase → Authentication → Sign-in method:** Google enabled.
@@ -68,7 +70,7 @@ One-time setup:
 
 The page loads Firebase from `login/auth.js`, a bundle generated from `src/auth.js` (which holds the public
 web-app config). After changing `src/auth.js` or upgrading `firebase`, run `npm run build:auth` and commit the result.
-Only `/login/` has the security-header exceptions that Google sign-in needs (see `vercel.json`).
+Only `/login/`, `/registration/` and `/dashboard/` have the security-header exceptions that Google sign-in needs (see `vercel.json`).
 
 ## Protected preview (recommended before any production release)
 The folder is linked to the Vercel project `cf-2027` (`.vercel/project.json`, not committed).

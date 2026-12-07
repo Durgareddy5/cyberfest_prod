@@ -14,40 +14,34 @@ npm start
 
 Open [CyberFest locally](http://localhost:5174/). The site files come ready to serve. The basic preview needs no package install or Firebase account. Internet access is needed for the CDN assets. If port 5174 is busy, run `npm start -- 4193` and open port 4193 instead. Press Ctrl+C to stop the server.
 
-## Try registration locally
+## How registration and the team page work
 
-For a full registration test, also install Java 21 or newer and confirm that `java -version` works in your terminal. Use the same cloned folder and run:
+Teams register and check their status with Google sign-in. Organisers are the Google accounts listed in `ADMIN_EMAILS`.
 
-```sh
-npm install
-npm run emulator
-```
+1. **Register** (`/registration/`): the team leader signs in with Google and is always member 1. They choose a track, enter the team and each member's Google account email, and review.
+2. **Payment step**: the team is saved as a private draft and its members are reserved for 60 minutes. The leader pays with the QR and submits the 12-digit UTR. Only then is the team registered. Unpaid drafts never count and are discarded when registration closes.
+3. **Team page** (`/dashboard/`): any member logs in. While the payment is under verification they see only the track, status and reference. After an organiser verifies the payment (status `confirmed`) the full team page opens. If the payment is rejected, members see the reason and may submit a corrected UTR while registration is open.
 
-The first run downloads the local Firestore emulator and needs internet access. No Firebase login, credentials, or live project setup are needed. Keep this terminal open. Once it says **All emulators ready**, open a second terminal in the same folder:
+Each person can be on only one team, across CTF and Hackathon. The server enforces this, the 60-minute reservation and unique UTRs inside Firestore transactions. Browsers cannot read or write Firestore directly: [firestore.rules](firestore.rules) denies all client access, and every request goes through the API in [api/](api/).
 
-```sh
-npm run seed
-npm run dev:registration
-```
+- In Firestore, `publicConfig/payment` holds `enabled` (Boolean), `payeeName` (String) and `qrImageUrl` (String). Set `enabled` to `false` to close registration: new teams, edits and payments stop, while submitted payments can still be verified.
+- Until the organiser dashboard exists, verify a team in the Firebase console: open `registrations/<id>` and set `status` to `confirmed`, or to `rejected` with a `rejectionReason` (String).
+- See [DEPLOY.md](DEPLOY.md) for the one-time setup, done entirely in the Firebase and Vercel websites.
 
-Open [the full local preview](http://localhost:4194/) or go directly to [registration](http://localhost:4194/registration/). Use made-up participant details and an unused 12-digit transaction reference (UTR ID) such as `012345678901`. The test QR cannot take payments. Review test registrations in the [Firestore emulator](http://127.0.0.1:4407/firestore). Emulator data is temporary. Run the seed command again after restarting it. Local registration always uses the emulator, never the live database.
+### Try it locally
 
-On Windows, if PowerShell blocks the npm scripts, use `npm.cmd` and `npx.cmd` in the commands above. If registration reports a connection error, check that the emulator is still running and that you opened port **4194**.
+Create `.env` in the project folder (never committed) with `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL` and `FIREBASE_PRIVATE_KEY` copied from the service account key (keep the private key in double quotes) and `ADMIN_EMAILS=you@gmail.com`. Then run `npm install` and `npm start`, and open http://localhost:5174/login/ or http://localhost:5174/registration/. This uses the live Firebase project, so delete any test teams afterwards.
 
-### How registration runs in production
+### Automated API tests
 
-The registration API is a Vercel Function in [api/registration.js](api/registration.js), served at `/api/registration` next to the site. It writes to Firestore (free Spark plan) with a service account key stored in the Vercel environment variable `FIREBASE_SERVICE_ACCOUNT`. Browsers cannot read or write Firestore directly: [firestore.rules](firestore.rules) denies all client access. See [DEPLOY.md](DEPLOY.md) for the one-time setup, done entirely in the Firebase and Vercel websites.
-
-- In Firestore, `publicConfig/payment` holds `enabled` (Boolean), `payeeName` (String) and `qrImageUrl` (String). Set `enabled` to `false` to close registration without a redeploy.
-- The server saves one reference per team payment and leaves it pending verification. Organisers must reconcile the reference and amount against the receiving payment account before confirming the team. Restrict access to those records to designated organisers.
+The tests run every registration and team-page case against local Firebase emulators, never the live project. They need Java 17 or newer. In one terminal run `npm run emulator` and wait for **All emulators ready**; in a second terminal run `npm run test:api`.
 
 ## Make changes
 
 - Edit templates, styles, and behavior in `src/`. Schedule lives in `src/Schedule.html`, `src/Schedule.css`, and `src/Schedule.js`.
-- Edit the registration screen in `registration/`. Validation shared by the browser and the API lives in `registration/rules.js`.
-- Edit the login page in `login/` (`index.html`, `login.js`, `login.css`). Google sign-in setup lives in `src/auth.js`; run `npm run build:auth` after changing it to regenerate `login/auth.js`.
-- To try login locally against the live Firebase project, create `.env` (or `.env.local`) in the project folder (never committed) with `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL` and `FIREBASE_PRIVATE_KEY` copied from the service account key (keep the private key in double quotes), plus `ADMIN_EMAILS=you@gmail.com`. Then run `npm install` and `npm start` and open http://localhost:5174/login/.
+- Edit the registration screen in `registration/` and the team page in `dashboard/`. Validation shared by the browser and the API lives in `registration/rules.js`. The API lives in `api/` (`_team.js` describes the Firestore data).
+- Edit the login page in `login/` (`index.html`, `login.js`, `login.css`). Google sign-in setup lives in `src/auth.js`; run `npm run build:auth` after changing it to regenerate `login/auth.js`, which the login, registration and team pages share.
 - Run `node tools/build.mjs` to regenerate `index.html` and the scripts in `app/`.
-- Refresh the preview and commit the source and generated files together. Serving the site needs no install or build; only local registration tests need `npm install`.
+- Refresh the preview and commit the source and generated files together. Serving the site needs no install or build; only the API (login, registration, team page) needs `npm install`.
 
 Vercel serves the repository root as static files, plus the function in `api/`. See [DEPLOY.md](DEPLOY.md) for the preview and release workflow.

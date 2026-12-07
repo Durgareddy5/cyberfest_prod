@@ -5,6 +5,9 @@ export const tracks = Object.freeze({
 export const feePerMember = 500;
 export const paymentUtrLength = 12;
 export const paymentUtrError = 'Enter the 12-digit UTR ID from your payment app.';
+// The browser converts the payment screenshot to a JPG of at most this size before sending it.
+export const paymentScreenshotMaxBytes = 600 * 1024;
+export const paymentScreenshotError = 'Add a screenshot of your payment.';
 export const teamNameMinimum = 3;
 export const degrees = ['B.Tech', 'B.E.', 'B.Sc.', 'BCA', 'B.Com', 'BBA', 'B.A.', 'M.Tech', 'M.E.', 'M.Sc.', 'MCA', 'MBA', 'M.A.', 'Diploma', 'Ph.D.', 'Other'];
 export const years = ['1', '2', '3', '4', '5', '6+'];

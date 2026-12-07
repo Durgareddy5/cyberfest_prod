@@ -1,25 +1,23 @@
-import { degrees, feePerMember, isPaymentUtr, paymentUtrError, paymentUtrLength, tracks, validateRegistration, years } from './rules.js';
+// Team registration. The leader signs in with Google, fills in the team, reaches the payment step (which saves a
+// private draft and reserves the members for 60 minutes), pays, and submits the UTR. Only then does the team count.
+import { api, onUser, post, signIn, signOut } from '/login/auth.js';
+import { degrees, feePerMember, isPaymentUtr, paymentScreenshotError, paymentUtrError, paymentUtrLength, tracks, validateRegistration, years } from './rules.js';
+import { screenshotData, screenshotField } from './screenshot.js';
 
 const form = document.querySelector('#registration-form');
 const content = document.querySelector('#step-content');
 const notice = document.querySelector('#notice');
 const actions = document.querySelector('#actions');
-const steps = [...document.querySelectorAll('.steps li')];
+const stepList = document.querySelector('.steps');
+const steps = [...stepList.querySelectorAll('li')];
 const progress = document.querySelector('.progress');
 const rupees = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
+const googleMark = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
 
-// Only the random submission key is kept in the browser, so a team can return after a reload or a
-// payment app. Participant details and payment references stay in memory and on the server.
-const KEY_NAME = 'cf27.registrationKey';
-const newKey = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), (n) => n.toString(16).padStart(2, '0')).join('');
-const storage = {
-  get() { try { const v = localStorage.getItem(KEY_NAME); return /^[a-f0-9]{64}$/.test(v || '') ? v : null; } catch { return null; } },
-  set(v) { try { localStorage.setItem(KEY_NAME, v); } catch { /* Private mode: recovery is limited to this tab. */ } },
-  clear() { try { localStorage.removeItem(KEY_NAME); } catch { /* ignore */ } },
-};
-
-const state = { step: 0, track: '', teamName: '', teamSize: 0, members: [], key: storage.get() || newKey(), receipt: null, config: null, transactionReference: '' };
+const state = { user: null, step: 0, track: '', teamName: '', teamSize: 0, members: [], config: null, amount: 0, holdUntil: 0, transactionReference: '', screenshot: null };
 let busy = false;
+let preparing = null;
+let timer = 0;
 
 function element(tag, options = {}, ...children) {
   const node = document.createElement(tag);
@@ -40,11 +38,12 @@ function message(text = '') {
   notice.hidden = !text;
 }
 
-function field(parent, { name, label, value = '', type = 'text', choices, max, change, autocomplete, inputmode, hint }) {
+function field(parent, { name, label, value = '', type = 'text', choices, max, change, autocomplete, inputmode, hint, readonly }) {
   const box = element('div', { class: 'field' });
   const attrs = { id: name, name, required: '', 'aria-describedby': `${name}-error${hint ? ` ${name}-hint` : ''}` };
   if (autocomplete) attrs.autocomplete = autocomplete;
   if (inputmode) attrs.inputmode = inputmode;
+  if (readonly) attrs.readonly = '';
   const control = choices ? element('select', attrs, element('option', { value: '' }, 'Select')) : element('input', { ...attrs, type });
   if (max) control.maxLength = max;
   if (choices) for (const option of choices) control.append(element('option', { value: option }, option));
@@ -78,8 +77,66 @@ function validationErrors(errors) {
   return Boolean(first);
 }
 
+// "Signed in as … · Sign out", above the steps.
+const account = element('p', { class: 'account', hidden: '' });
+stepList.before(account);
+function showAccount() {
+  account.hidden = !state.user;
+  if (!state.user) return;
+  const out = element('button', { type: 'button', class: 'action link' }, 'Sign out');
+  out.addEventListener('click', () => { if (!busy) signOut(); });
+  account.replaceChildren('Signed in as ', element('b', {}, state.user.email), out);
+}
+
+// Screens outside the five steps (sign in, already registered, closed, submitted) hide the step bar.
+function page(title, ...children) {
+  clearInterval(timer);
+  stepList.hidden = true;
+  progress.hidden = true;
+  actions.replaceChildren();
+  message();
+  const heading = element('h2', { tabindex: '-1' }, title);
+  content.replaceChildren(element('div', { class: 'view' }, heading, ...children));
+  return heading;
+}
+
+function linkButton(label, href, className = 'action') {
+  return element('a', { class: className, href }, label, element('span', { class: 'arrow', 'aria-hidden': 'true' }, '→'));
+}
+
+function showSignIn() {
+  const google = button('', 'action google', () => run(async () => { await signIn(); }, true));
+  google.innerHTML = googleMark;
+  google.append('Continue with Google');
+  page('Sign in to register',
+    element('p', { class: 'lead' }, 'The team leader registers the team. Sign in with your Google account: you will be member 1. Your team members log in later with the Google emails you enter for them.'));
+  actions.append(google);
+}
+
+function showRegistered(track) {
+  page('You are already registered.',
+    element('p', { class: 'lead' }, `You are on ${track ? `a ${track} team` : 'a team'} for CyberFest 2027. Each person can join only one team, in one track.`));
+  actions.append(linkButton('Go to your team page', '/dashboard/'));
+}
+
+function showClosed() {
+  page('Registration is closed.',
+    element('p', { class: 'lead' }, 'CyberFest 2027 is no longer accepting new teams or payments. If your team has already registered, log in to see its status.'));
+  actions.append(linkButton('Log in', '/login/', 'action secondary'), element('a', { class: 'action link', href: '/#contact' }, 'Contact the organisers'));
+}
+
+function showSubmitted(result) {
+  const heading = page('Registration submitted.',
+    element('p', { class: 'status' }, 'Payment under verification'));
+  facts(heading.parentElement, [['Track', result.track], ['Registration reference', result.reference, 'ref']]);
+  heading.parentElement.append(element('p', { class: 'lead', style: 'margin-top:20px' },
+    'Keep this reference. The organisers will verify your payment and onboard your team. Your full team page opens after that. Every member can log in with their Google account to check the status.'));
+  actions.append(linkButton('Go to your team page', '/dashboard/'));
+  heading.focus();
+}
+
 function pickTrack(view) {
-  view.append(element('p', { class: 'lead' }, 'Pick the competition your team is entering. Team size includes the team lead.'));
+  view.append(element('p', { class: 'lead' }, 'Pick the competition your team is entering. Team size includes the team lead. Each person can join only one team.'));
   const list = element('div', { class: 'tracks' });
   const options = [['ctf', 'Capture The Flag', 'Solve security challenges and capture hidden flags.', '1–3'], ['hackathon', 'Hackathon', 'Build a working prototype for a security problem.', '3–5']];
   for (const [id, name, description, size] of options) {
@@ -109,17 +166,21 @@ function team(view) {
 }
 
 function memberForms(view) {
-  view.append(element('p', { class: 'lead' }, 'Member 1 is the team lead. Use a different email address for each member.'));
+  view.append(element('p', { class: 'lead' }, 'Member 1 is you, the team lead. For every member, enter the Google account email they will log in with: that is how they reach the team page.'));
   for (let i = 0; i < state.teamSize; i++) {
     const member = state.members[i] ||= {};
+    if (i === 0) member.email = state.user.email;
     const fields = element('div', { class: 'field-grid' });
     const legend = element('legend', {}, `Member ${String(i + 1).padStart(2, '0')}`);
     if (i === 0) legend.append(element('b', {}, ' · Team lead'));
     const group = element('fieldset', { class: 'member' }, legend, fields);
     const add = (name, label, extra = {}) => field(fields, { ...extra, name: `member-${i}-${name}`, label, value: member[name], change: (v) => { member[name] = v; extra.change?.(v); } });
     add('name', 'Full name', { max: 120, autocomplete: i === 0 ? 'name' : 'off' });
-    add('email', 'Email address', { type: 'email', max: 254, autocomplete: i === 0 ? 'email' : 'off', inputmode: 'email' });
-    add('phone', 'Phone number', { type: 'tel', max: 32, autocomplete: i === 0 ? 'tel' : 'off', inputmode: 'numeric' });    add('institution', 'College or institution', { max: 120, autocomplete: i === 0 ? 'organization' : 'off' });
+    add('email', 'Google account email', i === 0
+      ? { type: 'email', readonly: true, hint: 'Your Google account.' }
+      : { type: 'email', max: 254, autocomplete: 'off', inputmode: 'email', hint: 'They log in with this Google account.' });
+    add('phone', 'Phone number', { type: 'tel', max: 32, autocomplete: i === 0 ? 'tel' : 'off', inputmode: 'numeric' });
+    add('institution', 'College or institution', { max: 120, autocomplete: i === 0 ? 'organization' : 'off' });
     add('year', 'Year of study', { choices: years });
     let other;
     const degree = add('degree', 'Degree', { choices: degrees, change: (v) => {
@@ -139,30 +200,31 @@ function facts(view, data) {
   view.append(list);
 }
 
+function holdText() {
+  const left = state.holdUntil - Date.now();
+  if (left <= 0) return 'Your 60-minute reservation has ended. You can still submit: we will check that your members are still free.';
+  const minutes = Math.max(1, Math.ceil(left / 60000));
+  return `Your members are reserved for ${minutes} more minute${minutes === 1 ? '' : 's'}. Pay and submit your UTR before then.`;
+}
+
 function payment(view) {
-  const { receipt, config } = state;
-  const awaiting = receipt.status === 'awaiting_payment';
-  view.append(element('p', { class: 'status' }, awaiting ? 'Awaiting payment' : 'Payment pending verification'));
-  facts(view, awaiting ? [['Registration reference', receipt.reference, 'ref']] : [['Registration reference', receipt.reference, 'ref'], ['Team total', rupees.format(receipt.amount), 'total']]);
-  if (!awaiting) {
-    view.append(element('p', { class: 'lead', style: 'margin-top:20px' }, 'Keep this registration reference. The organisers will check your payment and confirm your team by email.'));
-    return;
-  }
-  if (!config?.open) {
-    view.append(element('p', { class: 'lead', style: 'margin-top:20px' }, 'Payment is unavailable right now. Refresh the payment details or contact the organisers.'));
-    return;
-  }
+  const { config } = state;
+  const hold = element('p', { class: 'hold' }, holdText());
+  view.append(hold);
+  timer = setInterval(() => { hold.textContent = holdText(); }, 30000);
+  facts(view, [['Track', tracks[state.track].name], ['Team name', state.teamName], ['Members', String(state.teamSize)], ['Team total', rupees.format(state.amount), 'total']]);
   const pay = element('div', { class: 'pay' });
   const frame = element('div', { class: 'qr-frame' });
   const image = element('img', { class: 'qr', src: config.qrImageUrl, width: '232', height: '232', alt: `Payment QR for ${config.payee}` });
-  image.addEventListener('error', () => message('The payment QR could not load. Refresh the payment details.'));
+  image.addEventListener('error', () => message('The payment QR could not load. Reload the page.'));
   frame.append(image, element('a', { class: 'qr-link', href: config.qrImageUrl, target: '_blank', rel: 'noopener noreferrer' }, 'Open the QR to save it ↗'));
   const copy = element('div', { class: 'pay-copy' });
   if (config.demo) copy.append(element('p', { class: 'test' }, 'Test QR · Do not pay'));
-  copy.append(element('p', { class: 'amount' }, rupees.format(receipt.amount)),
+  copy.append(element('p', { class: 'amount' }, rupees.format(state.amount)),
     element('p', {}, `Pay this amount to ${config.payee} in one transaction.`),
-    element('p', { class: 'hint' }, 'After paying, return here to submit your payment reference.'));
-  field(copy, {
+    element('p', { class: 'hint' }, 'Your team is registered only after you submit the payment reference and screenshot. Until then it is a private draft.'));
+  const proof = element('div', { class: 'proof' });
+  field(proof, {
     name: 'transactionReference',
     label: 'Transaction reference (UTR ID)',
     hint: 'Enter exactly 12 digits from your payment app.',
@@ -172,20 +234,28 @@ function payment(view) {
     autocomplete: 'off',
     change: (value) => { state.transactionReference = value; },
   });
+  proof.append(screenshotField({
+    shot: state.screenshot,
+    change: (shot) => { state.screenshot = shot; },
+    busy: (task) => { preparing = task.finally(() => { preparing = null; }); },
+  }));
+  copy.append(proof);
   pay.append(frame, copy);
   view.append(pay);
 }
 
 function go(step, focus = true) {
+  clearInterval(timer);
   state.step = step;
-  const pending = state.receipt && state.receipt.status !== 'awaiting_payment';
-  const labels = ['Choose a track', 'Set up your team', 'Member details', 'Review your team', pending ? 'Registration received' : 'Pay for your team'];
+  stepList.hidden = false;
+  progress.hidden = false;
+  const labels = ['Choose a track', 'Set up your team', 'Member details', 'Review your team', 'Pay and submit'];
   const heading = element('h2', { tabindex: '-1' }, labels[step]);
   steps.forEach((item, i) => {
     if (i === step) item.setAttribute('aria-current', 'step'); else item.removeAttribute('aria-current');
-    item.classList.toggle('done', i < step || (pending && i === step));
+    item.classList.toggle('done', i < step);
   });
-  progress.style.setProperty('--p', String(pending ? 1 : step / 4));
+  progress.style.setProperty('--p', String(step / 4));
   message();
   const view = element('div', { class: 'view' }, heading);
   actions.replaceChildren();
@@ -193,52 +263,57 @@ function go(step, focus = true) {
   if (step === 1) team(view);
   if (step === 2) memberForms(view);
   if (step === 3) {
-    const roster = state.members.slice(0, state.teamSize).map((member, i) => [i === 0 ? 'Team lead' : `Member ${i + 1}`, (member.name || '').trim()]);
-    view.append(element('p', { class: 'lead' }, 'Check your team before you register. The total is confirmed by the server on the next step.'));
+    const roster = state.members.slice(0, state.teamSize).map((member, i) => [i === 0 ? 'Team lead' : `Member ${i + 1}`, `${(member.name || '').trim()} · ${(member.email || '').trim()}`]);
+    view.append(element('p', { class: 'lead' }, 'Check your team. The next step reserves these members for 60 minutes while you pay. Nothing is registered until you submit the payment reference.'));
     facts(view, [['Track', tracks[state.track].name], ['Team name', state.teamName.trim()], ...roster, ['Total', rupees.format(state.teamSize * feePerMember), 'total']]);
   }
   if (step === 4) payment(view);
   const end = element('div', { class: 'end' });
   if (step > 0 && step < 4) {
     actions.append(button('Back', 'action secondary', () => go(step - 1)));
-    end.append(button(step === 3 ? 'Register team' : 'Continue', 'action', null, true));
+    end.append(button(step === 3 ? 'Continue to payment' : 'Continue', 'action', null, true));
   }
   if (step === 4) {
-    if (state.receipt.status === 'awaiting_payment') {
-      actions.append(button('Refresh payment details', 'action secondary', () => run(refresh)));
-      if (state.config?.open) end.append(button('Submit payment reference', 'action', null, true));
-    } else {
-      actions.append(button('Register another team', 'action link', startOver));
-    }
+    actions.append(button('Edit team', 'action secondary', () => go(3)), button('Cancel registration', 'action link', cancel));
+    end.append(button('Submit payment', 'action', null, true));
   }
   if (end.childElementCount) actions.append(end);
   content.replaceChildren(view);
   if (focus) heading.focus();
 }
 
-function startOver() {
-  if (!window.confirm(`Start a new registration? Note your reference ${state.receipt?.reference || ''} first. This page will no longer show it.`)) return;
-  storage.clear();
-  Object.assign(state, { step: 0, track: '', teamName: '', teamSize: 0, members: [], key: newKey(), receipt: null, transactionReference: '' });
-  go(0);
+function cancel() {
+  if (!window.confirm('Cancel this registration? Your team details will be deleted and your members released.')) return;
+  run(async () => {
+    await post('/api/registration?operation=discard');
+    Object.assign(state, { step: 0, track: '', teamName: '', teamSize: 0, members: [], amount: 0, holdUntil: 0, transactionReference: '', screenshot: null });
+    go(0);
+  });
 }
 
-async function request(operation, body) {
-  const options = body ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Registration-Key': state.key }, body: JSON.stringify(body) } : {};
-  const response = await fetch(`/api/registration?operation=${operation}`, { ...options, cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(12000) });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw Object.assign(new Error(data.error || 'Registration is temporarily unavailable. Try again.'), { fields: data.fields, status: response.status });
-  return data;
+// Show where the signed-in leader stands, as decided by the server.
+function route(result, focus = false) {
+  if (result.state === 'registered') return showRegistered(result.track);
+  if (result.state === 'closed') return showClosed();
+  state.config = result.config;
+  if (result.state === 'draft') {
+    const { draft } = result;
+    Object.assign(state, { track: draft.track, teamName: draft.teamName, teamSize: draft.teamSize, members: draft.members, amount: draft.amount, holdUntil: draft.holdUntil });
+    return go(4, focus);
+  }
+  if (!state.members[0]?.name && state.user.displayName) state.members[0] = { ...state.members[0], name: state.user.displayName };
+  return go(state.step < 4 ? state.step : 0, focus);
 }
 
-async function refresh() {
-  const [config, receipt] = await Promise.all([request('config'), request('status', {})]);
-  state.config = config;
-  state.receipt = receipt;
-  go(4, false);
+// Server answers that move the leader to another screen.
+function redirect(error) {
+  if (error.status === 401) { signOut(); return true; }
+  if (error.state === 'registered') { showRegistered(); return true; }
+  if (error.state === 'closed') { showClosed(); return true; }
+  return false;
 }
 
-async function run(work) {
+async function run(work, quiet = false) {
   if (busy) return;
   busy = true;
   message();
@@ -247,11 +322,16 @@ async function run(work) {
   form.setAttribute('aria-busy', 'true');
   try { await work(); }
   catch (error) {
+    if (quiet && /popup-closed|cancelled-popup/.test(error?.code || '')) return;
+    if (redirect(error)) { message(error.message); return; }
     if (error.fields) {
-      go(error.fields.teamName || error.fields.teamSize ? 1 : 2);
+      const memberField = Object.keys(error.fields).some((name) => name.startsWith('member-'));
+      const teamField = error.fields.teamName || error.fields.teamSize;
+      if (!error.fields.transactionReference && !error.fields.paymentScreenshot) go(teamField ? 1 : memberField ? 2 : state.step);
       validationErrors(error.fields);
     }
-    message(error.name === 'TimeoutError' || error instanceof TypeError ? 'Could not reach registration. Check your connection and try again.' : error.message);
+    message(error.code === 'auth/popup-blocked' ? 'Your browser blocked the Google sign-in window. Allow pop-ups for this site and try again.'
+      : error.name === 'TimeoutError' || error instanceof TypeError ? 'Could not reach registration. Check your connection and try again.' : error.message);
   } finally {
     busy = false;
     form.querySelectorAll('button').forEach((control) => { control.disabled = false; });
@@ -261,15 +341,20 @@ async function run(work) {
 
 form.addEventListener('submit', (event) => {
   event.preventDefault();
-  if (busy || state.step === 0) return;
+  if (busy || !state.user || stepList.hidden || state.step === 0) return;
   if (state.step === 4) {
-    if (!state.config?.open || state.receipt.status !== 'awaiting_payment') return;
     const reference = state.transactionReference;
-    if (!isPaymentUtr(reference)) {
-      validationErrors({ transactionReference: paymentUtrError });
-      return;
-    }
-    run(async () => { state.receipt = await request('payment', { transactionReference: reference }); state.transactionReference = ''; go(4); });
+    if (preparing) { message('Wait a moment: the screenshot is still being prepared.'); return; }
+    const errors = {};
+    if (!isPaymentUtr(reference)) errors.transactionReference = paymentUtrError;
+    if (!state.screenshot) errors.paymentScreenshot = paymentScreenshotError;
+    if (validationErrors(errors)) return;
+    run(async () => {
+      const paymentScreenshot = await screenshotData(state.screenshot);
+      const result = await post('/api/registration?operation=pay', { transactionReference: reference, paymentScreenshot });
+      Object.assign(state, { step: 0, track: '', teamName: '', teamSize: 0, members: [], transactionReference: '', screenshot: null });
+      showSubmitted(result);
+    });
     return;
   }
   const { errors, value } = validateRegistration({ ...state, members: Array.from({ length: state.teamSize }, (_, i) => state.members[i]) });
@@ -280,38 +365,42 @@ form.addEventListener('submit', (event) => {
     if (!validationErrors(errors)) go(3);
   } else {
     run(async () => {
-      state.config = await request('config');
-      if (!state.config.open) throw Error('Registration is not open yet.');
-      // Persist the key before the request so a timeout or reload can still find this registration.
-      storage.set(state.key);
-      state.receipt = await request('create', value);
-      // Participant details are no longer needed in this tab once the server has them.
-      state.members = [];
+      const result = await post('/api/registration?operation=hold', value);
+      Object.assign(state, { amount: result.amount, holdUntil: result.holdUntil });
       go(4);
     });
   }
 });
 
-// Resume a registration after a reload or a trip to a payment app.
-async function resume() {
-  if (!storage.get()) return go(0, false);
-  content.replaceChildren(element('p', { class: 'lead' }, 'Checking for your registration…'));
+async function load(focus = false) {
   try {
-    await refresh();
+    route(await api('/api/registration?operation=start'), focus);
   } catch (error) {
-    if (error.status === 404) { go(0, false); return; }
-    go(0, false);
-    message('We could not check your saved registration. Reload the page to try again.');
+    if (redirect(error)) { message(error.message); return; }
+    page('We could not check your registration.', element('p', { class: 'lead' }, 'Check your connection, then try again.'));
+    actions.append(button('Try again', 'action', () => run(() => load(true))));
+    message(error.message);
   }
 }
 
+onUser((user) => {
+  state.user = user;
+  showAccount();
+  if (!user) {
+    Object.assign(state, { step: 0, track: '', teamName: '', teamSize: 0, members: [], amount: 0, holdUntil: 0, transactionReference: '', screenshot: null });
+    showSignIn();
+    return;
+  }
+  page('Checking your registration…');
+  load();
+});
+
+// Returning from a payment app: refresh the payment step, in case registration closed meanwhile.
 let lastCheck = 0;
 function recheck() {
-  if (document.visibilityState !== 'visible' || state.step !== 4 || busy || Date.now() - lastCheck < 5000) return;
+  if (document.visibilityState !== 'visible' || !state.user || state.step !== 4 || stepList.hidden || busy || Date.now() - lastCheck < 5000) return;
   lastCheck = Date.now();
-  run(refresh);
+  run(() => load());
 }
 document.addEventListener('visibilitychange', recheck);
 window.addEventListener('pageshow', (event) => { if (event.persisted) recheck(); });
-
-resume();

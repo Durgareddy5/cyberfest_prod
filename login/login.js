@@ -46,15 +46,6 @@ function signedOut() {
     element('div', { class: 'actions' }, google));
 }
 
-function organiserView(me) {
-  return element('div', { class: 'view' },
-    element('p', { class: 'role' }, 'Organiser'),
-    element('h2', {}, `Welcome${me.name ? ', ' + me.name.split(' ')[0] : ''}.`),
-    account(me),
-    element('p', { class: 'soon' }, 'The organiser dashboard is on its way. You will manage teams and payments here.'),
-    element('div', { class: 'actions' }, button('Sign out', leave, 'secondary')));
-}
-
 function notRegisteredView(me) {
   return element('div', { class: 'view' },
     element('p', { class: 'role none' }, 'Not registered'),
@@ -106,7 +97,7 @@ function leave() {
 async function load(user) {
   try {
     const me = await api('/api/me');
-    if (me.role === 'admin') show(organiserView(me));
+    if (me.role === 'admin') location.replace('/organiser/');
     // Team members have their own page; a leader with an unpaid draft goes back to the payment step.
     else if (me.role === 'team') location.replace('/dashboard/');
     else if (me.role === 'draft') location.replace('/registration/');

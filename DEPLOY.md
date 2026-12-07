@@ -94,3 +94,11 @@ npx vercel@latest deploy --prod
 ```
 Making the site public means changing Project Settings → Deployment Protection, which is a
 separate, deliberate decision.
+
+## Before upgrading server packages
+
+Vercel starts the API with Node's `require(esm)` feature switched off, so a package can work locally and still crash
+every API on the live site (this happened with `firebase-admin` 14, which is why it is pinned to 13.10.0).
+GitHub runs `npm run check:deploy` on every pull request into `main` (the "Vercel API check"): merge only when it
+is green. After `npm install`-ing or upgrading a package you can run `npm run check:deploy` yourself first; it needs
+no keys and never touches Firebase.

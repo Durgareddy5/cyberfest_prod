@@ -40,7 +40,9 @@ export async function api(path, options = {}) {
   });
   const data = await response.json().catch(() => ({}));
   // fields: per-field messages to show next to inputs; state: where the server says the person now stands.
-  if (!response.ok) throw Object.assign(new Error(data.error || 'Something went wrong. Please try again.'), { status: response.status, fields: data.fields, state: data.state });
+  // A reply without a message (for example the host's own error page) means the server itself is not working.
+  const fallback = response.status >= 500 ? `The server is not responding right now (error ${response.status}). Please try again in a few minutes.` : 'Something went wrong. Please try again.';
+  if (!response.ok) throw Object.assign(new Error(data.error || fallback), { status: response.status, fields: data.fields, state: data.state });
   return data;
 }
 

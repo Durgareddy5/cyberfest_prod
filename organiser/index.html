@@ -17,12 +17,16 @@
   <link rel="stylesheet" href="/organiser/organiser.css">
   <link rel="stylesheet" href="/dashboard/problems.css">
   <script type="module" src="/organiser/organiser.js"></script>
+  <script type="module" src="/registration/back.js"></script>
 </head>
 <body>
   <a class="skip" href="#board">Skip to the organiser desk</a>
   <header class="masthead">
     <a class="brand" href="/" aria-label="CyberFest 2027 home"><img src="/assets/emblem-480.webp" width="40" height="22" alt="">CyberFest <span>2027</span></a>
-    <a class="ghost" href="/">Back to site</a>
+    <nav class="mast-links" aria-label="Page navigation">
+      <button type="button" class="ghost back" data-back hidden aria-label="Back" title="Back to the previous page"><span aria-hidden="true">←</span><span class="back-label">Back</span></button>
+      <a class="ghost" href="/">Back to site</a>
+    </nav>
   </header>
   <main id="main" class="wrap">
     <section class="intro" aria-labelledby="page-title" data-enter>

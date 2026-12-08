@@ -14,12 +14,16 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&amp;family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap">
   <link rel="stylesheet" href="/registration/registration.css">
   <script type="module" src="/registration/registration.js"></script>
+  <script type="module" src="/registration/back.js"></script>
 </head>
 <body>
   <a class="skip" href="#step-content">Skip to registration</a>
   <header class="masthead">
     <a class="brand" href="/" aria-label="CyberFest 2027 home"><img src="/assets/emblem-480.webp" width="40" height="22" alt="">CyberFest <span>2027</span></a>
-    <a class="ghost" href="/#register">Back to site</a>
+    <nav class="mast-links" aria-label="Page navigation">
+      <button type="button" class="ghost back" data-back hidden aria-label="Back" title="Back to the previous page"><span aria-hidden="true">←</span><span class="back-label">Back</span></button>
+      <a class="ghost" href="/#register">Back to site</a>
+    </nav>
   </header>
   <main id="main" class="wrap">
     <section class="intro" aria-labelledby="page-title" data-enter>

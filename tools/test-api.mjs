@@ -224,7 +224,17 @@ await check('once onboarded, every member sees the full team page', async () => 
 console.log('Closing and roles');
 
 await check('organisers are recognised from ADMIN_EMAILS', async () => {
-  assert.equal((await call(me, 'GET', '/api/me', 'organiser')).body.role, 'admin');
+  const seen = (await call(me, 'GET', '/api/me', 'organiser')).body;
+  assert.equal(seen.role, 'admin');
+  assert.equal(seen.team, false);
+});
+
+await check('an organiser who is also on a registered team is told so, to choose a page', async () => {
+  await memberRef(db, 'organiser@example.com').set({ status: 'registered' });
+  const seen = (await call(me, 'GET', '/api/me', 'organiser')).body;
+  assert.equal(seen.role, 'admin');
+  assert.equal(seen.team, true);
+  await memberRef(db, 'organiser@example.com').delete();
 });
 
 await check('after closing: no new registrations, drafts are discarded, payments refused', async () => {

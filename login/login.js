@@ -57,6 +57,19 @@ function notRegisteredView(me) {
       button('Use another account', leave, 'secondary')));
 }
 
+// An organiser who is also on a registered team chooses which page to open.
+function chooseView(me) {
+  return element('div', { class: 'view' },
+    element('p', { class: 'role' }, 'Organiser · Team member'),
+    element('h2', {}, 'Where would you like to go?'),
+    account(me),
+    element('p', { class: 'lead' }, 'This account is an organiser and is also on a registered team. Choose a page. You can come back here to switch.'),
+    element('div', { class: 'actions' },
+      element('a', { class: 'action', href: '/organiser/' }, 'Organiser dashboard', element('span', { class: 'arrow', 'aria-hidden': 'true' }, '→')),
+      element('a', { class: 'action secondary', href: '/dashboard/' }, 'Team dashboard', element('span', { class: 'arrow', 'aria-hidden': 'true' }, '→')),
+      button('Sign out', leave, 'link')));
+}
+
 let busy = false;
 async function withBusy(work) {
   if (busy) return;
@@ -99,7 +112,8 @@ function leave() {
 async function load(user) {
   try {
     const me = await api('/api/me');
-    if (me.role === 'admin') location.replace('/organiser/');
+    if (me.role === 'admin' && me.team) show(chooseView(me));
+    else if (me.role === 'admin') location.replace('/organiser/');
     // Team members have their own page; a leader with an unpaid draft goes back to the payment step.
     else if (me.role === 'team') location.replace('/dashboard/');
     else if (me.role === 'draft') location.replace('/registration/');

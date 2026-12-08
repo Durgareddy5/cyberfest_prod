@@ -26,6 +26,9 @@ button, input, select { font: inherit; color: inherit; }
 .brand span { color: var(--cyan); }
 .brand img { object-fit: contain; }
 .ghost { display: inline-flex; align-items: center; min-height: 40px; padding: 0 18px; border: 1px solid rgba(240, 240, 235, .32); border-radius: 999px; font-weight: 600; font-size: 14px; text-decoration: none; }
+.mast-links { display: flex; flex: none; align-items: center; gap: 8px; }
+.mast-links .ghost { white-space: nowrap; }
+button.ghost { gap: 8px; background: none; cursor: pointer; }
 
 /* Intro */
 .intro { padding: clamp(40px, 8vw, 96px) 0 clamp(28px, 4vw, 48px); border-bottom: 1px solid var(--line); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 24px 48px; }
@@ -155,6 +158,12 @@ button, input, select { font: inherit; color: inherit; }
 }
 @media (max-width: 480px) {
   .ghost { padding: 0 14px; }
+  .ghost.back { padding: 0; width: 44px; min-height: 44px; justify-content: center; }
+  .mast-links:has(.back:not([hidden])) .ghost { padding-inline: 12px; }
+  .mast-links:has(.back:not([hidden])) .ghost.back { padding: 0; }
+  .masthead:has(.back:not([hidden])) { gap: 10px; }
+  .masthead:has(.back:not([hidden])) .brand { gap: 8px; font-size: 17px; }
+  .back-label { display: none; }
   .steps li { font-size: 0; }
   .steps li span { font-size: 12px; }
   .steps li[aria-current] { font-size: 12px; }
@@ -186,3 +195,7 @@ button, input, select { font: inherit; color: inherit; }
 .shot-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .shot-change { flex: none; color: var(--cyan); font: 400 12px/1.4 var(--mono); letter-spacing: .06em; text-transform: uppercase; }
 .shot { position: relative; }
+/* Very narrow phones: when "← Back" is showing, the emblem alone stands for the wordmark (it still links home). */
+@media (max-width: 400px) {
+  .masthead:has(.back:not([hidden])) .brand { font-size: 0; }
+}

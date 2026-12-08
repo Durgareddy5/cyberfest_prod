@@ -37,6 +37,10 @@ Create `.env` in the project folder (never committed) with `FIREBASE_PROJECT_ID`
 
 The tests run every registration and team-page case against local Firebase emulators, never the live project. They need Java 17 or newer. In one terminal run `npm run emulator` and wait for **All emulators ready**; in a second terminal run `npm run test:api`.
 
+### Hackathon problem statements
+
+Organisers create themes with a shared team capacity and problem statements at `/organiser/#ps`, publish and release them, and open selection. The leader of a confirmed Hackathon team chooses one problem statement on the team page. Data model, release/selection rules, reviewer walkthrough and isolated emulator tests (`npm run test:problems:run`) are in [docs/PROBLEM-STATEMENTS.md](docs/PROBLEM-STATEMENTS.md).
+
 ## Make changes
 
 - Edit templates, styles, and behavior in `src/`. Schedule lives in `src/Schedule.html`, `src/Schedule.css`, and `src/Schedule.js`.

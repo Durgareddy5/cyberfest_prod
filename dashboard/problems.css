@@ -1,0 +1,68 @@
+/* Hackathon themes and problem statements, shared by the team page and the organiser preview.
+   Tokens come from /registration/registration.css. */
+.ps { margin-top: 48px; }
+.ps-heading { margin: 0 0 8px; font: 600 clamp(26px, 3.2vw, 36px)/1.05 var(--display); letter-spacing: -.03em; }
+.ps-heading:focus { outline: none; }
+.ps-intro { margin: 0 0 24px; color: var(--muted); max-width: 64ch; }
+.ps-text { margin: 0; white-space: pre-line; overflow-wrap: anywhere; max-width: 72ch; }
+
+/* The team's saved choice */
+.ps-saved { display: grid; gap: 6px; margin: 0 0 32px; padding: 20px clamp(16px, 2.6vw, 24px); border: 1px solid rgba(134, 190, 206, .5); background: rgba(134, 190, 206, .06); }
+.ps-saved.is-empty { border-color: var(--line); background: var(--deep); }
+.ps-saved h4 { margin: 0; color: var(--quiet); font: 400 12px/1.4 var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+.ps-saved-choice { margin: 0; font: 600 clamp(20px, 2.4vw, 26px)/1.2 var(--display); letter-spacing: -.02em; overflow-wrap: anywhere; }
+.ps-saved-choice .ps-id { margin-right: 10px; }
+.ps-saved p { margin: 0; color: var(--muted); }
+
+/* One theme */
+.ps-themes { display: grid; gap: 40px; }
+.ps-theme { border-top: 1px solid var(--line); padding-top: 20px; }
+.ps-theme-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 24px; margin-bottom: 8px; }
+.ps-theme-head h3, .ps-theme-head h4 { margin: 0; font: 600 clamp(22px, 2.6vw, 28px)/1.15 var(--display); letter-spacing: -.025em; overflow-wrap: anywhere; }
+.ps-state { margin: 0; color: var(--quiet); font: 400 12px/1.4 var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+.ps-state.is-open { color: var(--cyan); }
+.ps-theme-text { color: var(--muted); margin-bottom: 12px; }
+.ps-places { display: flex; align-items: center; gap: 14px; margin: 14px 0 6px; }
+.ps-places p { margin: 0; font-variant-numeric: tabular-nums; }
+.ps-meter { flex: none; width: min(180px, 34vw); height: 4px; background: var(--hair); overflow: hidden; }
+.ps-meter i { display: block; height: 100%; width: calc(var(--share, 0) * 100%); background: var(--cyan); }
+.ps-meter.is-full i { background: var(--error); }
+
+/* Statements */
+.ps-list { margin: 12px 0 0; padding: 0; list-style: none; }
+.ps-item { border-bottom: 1px solid var(--hair); }
+.ps-item summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; min-height: 52px; padding: 14px 32px 14px 0; position: relative; cursor: pointer; list-style: none; }
+.ps-item summary::-webkit-details-marker { display: none; }
+.ps-item summary::after { content: ''; position: absolute; right: 6px; top: 22px; width: 8px; height: 8px; border-right: 1.5px solid var(--quiet); border-bottom: 1.5px solid var(--quiet); transform: rotate(45deg); }
+.ps-item[open] summary::after { transform: rotate(-135deg); top: 26px; }
+.ps-id { font: 500 13px/1.4 var(--mono); letter-spacing: .04em; color: var(--cyan); }
+.ps-title { font-weight: 600; overflow-wrap: anywhere; }
+.ps-chosen-tag { color: var(--cyan); border-color: rgba(134, 190, 206, .5); }
+.ps-body { display: grid; gap: 18px; padding: 2px 0 22px; }
+.ps-block h5 { margin: 0 0 6px; color: var(--quiet); font: 400 12px/1.4 var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+.ps-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.ps-pick .hint { margin: 0; }
+
+/* Live status line and confirmation dialog */
+.ps-status { margin: 0 0 20px; color: var(--quiet); font-size: 14px; }
+.ps-status.is-error { color: var(--error); }
+.ps-done { margin: 0 0 24px; padding: 12px 14px; border: 1px solid rgba(134, 190, 206, .5); background: rgba(134, 190, 206, .06); }
+.ps-done:focus { outline: none; }
+.ps-dialog { width: min(520px, calc(100% - 32px)); padding: 0; border: 1px solid var(--line); background: var(--deep); color: var(--paper); }
+.ps-dialog::backdrop { background: rgba(6, 7, 9, .78); }
+.ps-dialog form { display: grid; gap: 14px; padding: clamp(22px, 4vw, 32px); }
+.ps-dialog h2 { margin: 0; font: 600 clamp(22px, 3vw, 28px)/1.15 var(--display); letter-spacing: -.03em; overflow-wrap: anywhere; }
+.ps-dialog p { margin: 0; color: var(--muted); }
+.ps-dialog .ps-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; margin-top: 8px; }
+
+@media (hover: hover) {
+  .ps-item summary:hover .ps-title { color: var(--cyan); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ps-meter i { transition: width .6s var(--ease); }
+  .ps-item summary::after { transition: transform .3s var(--ease); }
+}
+@media (max-width: 480px) {
+  .ps-pick .action, .ps-dialog .ps-dialog-actions .action { width: 100%; }
+  .ps-dialog .ps-dialog-actions { flex-direction: column-reverse; }
+}

@@ -7,10 +7,25 @@
 //   POST ?operation=remove   { id }                  Delete a team; its members become free to join another team.
 //   POST ?operation=registration { open }            Open or close registration. Closing also discards drafts.
 //   POST ?operation=removeRejected                   After closing: delete every team whose payment is still rejected.
+//   Removing a team also frees its Hackathon problem statement place (api/_problems.js), in the same transaction.
+//
+// Hackathon themes and problem statements (data model in api/_problems.js):
+//   GET  ?operation=psOverview        Every theme (draft and published), allocations, confirmed Hackathon teams, activity.
+//   POST ?operation=psThemeCreate     { name, description, order, capacity }
+//   POST ?operation=psThemeUpdate     { id, version, name, description, order, capacity }   Capacity never below occupancy.
+//   POST ?operation=psStatementSave   { id, version, originalId, statement }   Edits the draft only.
+//   POST ?operation=psStatementDelete { id, version, psId }                    Refused while teams hold that PS.
+//   POST ?operation=psPublish         { id, version }                          Draft -> the version teams read.
+//   POST ?operation=psRelease         { id, version, released }                Show or hide the theme for teams.
+//   POST ?operation=psSelection       { id, version, selectionOpen, allowChanges }
+//   POST ?operation=psThemeDelete     { id, version }
+//   POST ?operation=psAssign          { teamId, themeId, psId, reason, current }  Move a team (themeId null clears it).
+//   Theme changes carry the version the organiser saw; a changed theme answers 409 instead of being overwritten.
 //
 // confirm and reject carry the status the organiser saw, so two organisers cannot act on the same team twice.
 import { FieldValue } from 'firebase-admin/firestore';
 import { adminEmails, database, json, jsonBody, logError, verifiedUser } from './_firebase.js';
+import * as problems from './_problems.js';
 import { configRef, memberRef, publicPayment, registrationRef, screenshotRef, utrRef } from './_team.js';
 
 const millis = (value) => value?.toMillis?.() ?? null;
@@ -101,7 +116,7 @@ async function reject(user, body) {
 }
 
 // Deletes a team, its UTR claim, its screenshot and its members' records. No record of the removed team is kept.
-async function removeTeam(db, id, onlyStatus) {
+async function removeTeam(db, id, onlyStatus, actor) {
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(registrationRef(db, id));
     if (!snap.exists) return false;
@@ -111,6 +126,9 @@ async function removeTeam(db, id, onlyStatus) {
     const reads = [...emails.map((email) => memberRef(db, email))];
     if (team.transactionReference) reads.push(utrRef(db, team.transactionReference));
     const snaps = reads.length ? await tx.getAll(...reads) : [];
+    // A Hackathon team's problem statement place goes back to its theme, so no place is left stranded.
+    const allocation = await problems.readAllocation(tx, db, id);
+    problems.release(tx, db, allocation, { actor, teamId: id, teamName: team.teamName, action: 'team-removed', reason: 'Team removed by an organiser' });
     for (const doc of snaps) if (doc.exists && doc.data().registrationId === id) tx.delete(doc.ref);
     tx.delete(screenshotRef(db, id));
     tx.delete(snap.ref);
@@ -118,10 +136,10 @@ async function removeTeam(db, id, onlyStatus) {
   });
 }
 
-async function remove(body) {
+async function remove(user, body) {
   const id = body?.id;
   if (typeof id !== 'string' || !id || id.length > 128 || id.includes('/')) return [400, { error: 'Choose a team.' }];
-  const removed = await removeTeam(database(), id);
+  const removed = await removeTeam(database(), id, null, user.email);
   return removed ? [200, { removed: 1 }] : [404, { error: 'This team was already removed. Refresh the list.', state: 'removed' }];
 }
 
@@ -152,14 +170,14 @@ async function setRegistration(body) {
   return [200, { registration: registrationState({ ...config, enabled: body.open }), discarded }];
 }
 
-async function removeRejected() {
+async function removeRejected(user) {
   const db = database();
   if (publicPayment((await configRef(db).get()).data()).open) {
     return [409, { error: 'Close registration first. While it is open, rejected teams can still send a corrected payment.' }];
   }
   const rejected = await db.collection('registrations').where('status', '==', 'rejected').get();
   let removed = 0;
-  for (const doc of rejected.docs) if (await removeTeam(db, doc.id, 'rejected')) removed++;
+  for (const doc of rejected.docs) if (await removeTeam(db, doc.id, 'rejected', user.email)) removed++;
   return [200, { removed }];
 }
 
@@ -174,16 +192,26 @@ async function handle(request) {
     if (request.method === 'GET') {
       if (operation === 'overview') result = await overview();
       else if (operation === 'screenshot') result = await screenshot(url.searchParams.get('id'));
+      else if (operation === 'psOverview') result = await problems.adminOverview(database());
       else return json(404, { error: 'Unknown organiser action.' });
     } else if (request.method === 'POST') {
-      const [body, refused] = await jsonBody(request);
+      const [body, refused] = await jsonBody(request, 60000);
       if (refused) return refused;
       switch (operation) {
         case 'confirm': result = await confirm(user, body); break;
         case 'reject': result = await reject(user, body); break;
-        case 'remove': result = await remove(body); break;
+        case 'remove': result = await remove(user, body); break;
         case 'registration': result = await setRegistration(body); break;
-        case 'removeRejected': result = await removeRejected(); break;
+        case 'removeRejected': result = await removeRejected(user); break;
+        case 'psThemeCreate': result = await problems.createTheme(database(), user, body); break;
+        case 'psThemeUpdate': result = await problems.updateTheme(database(), user, body); break;
+        case 'psStatementSave': result = await problems.saveStatement(database(), user, body); break;
+        case 'psStatementDelete': result = await problems.deleteStatement(database(), user, body); break;
+        case 'psPublish': result = await problems.publish(database(), user, body); break;
+        case 'psRelease': result = await problems.setRelease(database(), user, body); break;
+        case 'psSelection': result = await problems.setSelection(database(), user, body); break;
+        case 'psThemeDelete': result = await problems.deleteTheme(database(), user, body); break;
+        case 'psAssign': result = await problems.assign(database(), user, body); break;
         default: return json(404, { error: 'Unknown organiser action.' });
       }
     } else {

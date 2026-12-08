@@ -9,3 +9,9 @@ firebase-debug.log*
 firestore-debug.log*
 ui-debug.log*
 .env
+
+# Private local browser fixtures; not part of the PS module PR.
+/dev/
+/firebase.local.json
+/tools/seed-local.mjs
+/tools/serve-local.mjs

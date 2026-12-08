@@ -110,7 +110,7 @@ async function pay(user, body) {
     const draft = draftSnap.data();
     // Re-check the saved details, in case the validation rules changed since the draft was saved.
     const { errors, value } = validateRegistration({ track: draft.track, teamName: draft.teamName, teamSize: draft.teamSize, members: draft.members });
-    if (Object.keys(errors).length) return [400, { error: 'Check your team details.', fields: errors }];
+    if (Object.keys(errors).length) return [400, { error: 'Your saved team details need a correction before payment. Fix the highlighted fields, then continue.', fields: errors }];
     const emails = value.members.map((member) => member.email);
     const snaps = await tx.getAll(...emails.map((email) => memberRef(db, email)));
 

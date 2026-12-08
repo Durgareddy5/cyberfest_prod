@@ -36,6 +36,11 @@ function serviceAccount() {
 let app;
 function firebaseApp() {
   if (!app) {
+    // Emulator mode must never reach a real project: demo-* project IDs exist only in the emulators,
+    // and without the Auth emulator, sign-in tokens would be checked against live Google keys.
+    if (emulator && (!process.env.FIREBASE_AUTH_EMULATOR_HOST || !/^demo-/.test(process.env.GCLOUD_PROJECT || 'demo-cyberfest-2027'))) {
+      throw Object.assign(new Error('Emulator mode needs FIREBASE_AUTH_EMULATOR_HOST and a demo-* project.'), { config: true });
+    }
     app = getApps()[0] ?? initializeApp(emulator
       ? { projectId: process.env.GCLOUD_PROJECT || 'demo-cyberfest-2027' }
       : { credential: cert(serviceAccount()) });

@@ -15,10 +15,11 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&amp;family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap">
   <link rel="stylesheet" href="/registration/registration.css">
   <link rel="stylesheet" href="/organiser/organiser.css">
+  <link rel="stylesheet" href="/dashboard/problems.css">
   <script type="module" src="/organiser/organiser.js"></script>
 </head>
 <body>
-  <a class="skip" href="#board">Skip to registrations</a>
+  <a class="skip" href="#board">Skip to the organiser desk</a>
   <header class="masthead">
     <a class="brand" href="/" aria-label="CyberFest 2027 home"><img src="/assets/emblem-480.webp" width="40" height="22" alt="">CyberFest <span>2027</span></a>
     <a class="ghost" href="/">Back to site</a>
@@ -33,6 +34,10 @@
     </section>
     <section class="desk" aria-label="Organiser desk">
       <p class="account" hidden></p>
+      <nav id="sections" class="sections" aria-label="Organiser sections" hidden>
+        <a href="#" data-section="registrations">Registrations</a>
+        <a href="#ps" data-section="ps">Hackathon problem statements</a>
+      </nav>
       <div id="board" tabindex="-1">
         <div class="view"><p class="lead">Checking your account…</p></div>
       </div>
@@ -51,7 +56,7 @@
         <input id="ask-input" type="text" autocomplete="off" spellcheck="false">
       </div>
       <div class="ask-actions">
-        <button class="action secondary" value="cancel" type="submit">Cancel</button>
+        <button class="action secondary" value="cancel" type="submit" formnovalidate>Cancel</button>
         <button class="action ask-ok" value="ok" type="submit"></button>
       </div>
     </form>

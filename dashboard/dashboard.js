@@ -6,6 +6,7 @@
 import { api, onUser, post, signOut } from '/login/auth.js';
 import { isPaymentUtr, paymentScreenshotError, paymentUtrError, paymentUtrLength } from '/registration/rules.js';
 import { screenshotData, screenshotField } from '/registration/screenshot.js';
+import { mountProblems } from '/dashboard/problems.js';
 
 const form = document.getElementById('team-form');
 const content = document.getElementById('team-content');
@@ -20,6 +21,7 @@ let busy = false;
 let utr = '';
 let shot = null;
 let preparing = null;
+let stopProblems = null;
 
 function element(tag, attributes = {}, ...children) {
   const node = document.createElement(tag);
@@ -50,6 +52,8 @@ function facts(rows) {
 }
 
 function show(title, { badge, focus = true } = {}, ...children) {
+  stopProblems?.();
+  stopProblems = null;
   message();
   actions.replaceChildren();
   const heading = element('h2', { tabindex: '-1' }, title);
@@ -136,6 +140,8 @@ function onboarded(team, focus) {
       ['Email', member.email], ['Phone', member.phone], ['College', member.institution], ['Year', member.year ? `Year ${member.year}` : ''],
       ['Degree', member.degree === 'Other' ? member.degreeOther : member.degree], ['Department', member.department],
     ]))));
+  // Confirmed Hackathon teams also get their problem statement section; the server checks this again.
+  const problems = team.track === 'Hackathon' ? element('div', { class: 'ps-holder' }) : null;
   show(team.teamName, { badge: ['onboarded', 'Onboarded · Payment verified'], focus },
     element('p', { class: 'lead' }, `You're in for CyberFest 2027. See you at CBIT on 29–30 January 2027.`),
     facts([
@@ -143,8 +149,10 @@ function onboarded(team, focus) {
       ['Team total', `${rupees.format(team.amount)} · UTR ending ${team.utrEnding}`],
       ['Verified', team.verifiedAt ? dateTime.format(new Date(team.verifiedAt)) : ''],
     ]),
+    problems,
     element('p', { class: 'section-label' }, `Team members · ${team.members.length}`),
     roster);
+  if (problems) stopProblems = mountProblems(problems, { api, post, onSignedOut: () => signOut() });
   actions.append(link('Event details', '/#event', 'action secondary'), link('Contact the organisers', '/#contact', 'action link'));
 }
 

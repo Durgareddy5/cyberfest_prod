@@ -4,8 +4,12 @@
 // remove a team, remove rejected teams after closing, and CSV exports.
 import { api, onUser, post, signOut } from '/login/auth.js';
 import { tracks } from '/registration/rules.js';
+import { asText, downloadCsv, isoTime } from '/organiser/csv.js';
+import { clearMoveDraft, initProblems, route as routeProblems } from '/organiser/problems.js';
 
 const board = document.getElementById('board');
+const sections = document.getElementById('sections');
+const pageTitle = document.getElementById('page-title');
 const headline = document.getElementById('headline');
 const notice = document.getElementById('notice');
 const done = document.getElementById('done');
@@ -333,7 +337,27 @@ function openTeam(id, list) {
   if (location.hash === `#team=${id}`) renderTeam(id, true); else location.hash = `team=${id}`;
 }
 
+// Two sections share the desk: registrations (#, #team=…) and Hackathon problem statements (#ps…).
+function showSection(name) {
+  sections.hidden = false;
+  for (const link of sections.querySelectorAll('a')) {
+    if (link.dataset.section === name) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
+  }
+  const title = name === 'ps' ? 'Problem statements' : 'Registrations';
+  pageTitle.firstChild.textContent = title;
+  document.title = `${title} · Organisers · CyberFest 2027`;
+}
+
 function route(focus = true) {
+  if (location.hash.startsWith('#ps')) {
+    showSection('ps');
+    routeProblems(focus).catch((error) => {
+      if (error.status === 401) signOut();
+      else if (error.status === 403) forbidden();
+    });
+    return;
+  }
+  showSection('registrations');
   const id = decodeURIComponent((location.hash.match(/^#team=(.+)$/) || [])[1] || '');
   if (id && teams.some((t) => t.id === id)) {
     if (!queue.includes(id)) queue = visible().map((t) => t.id);
@@ -503,24 +527,7 @@ function refresh() {
 
 // ---- CSV -----------------------------------------------------------------------------------------------
 
-// Long digit strings (UTR, phone) are written as ="…" so spreadsheets keep every digit instead of 4.12346E+11.
-const asText = (value) => ({ text: value == null ? '' : String(value).replace(/"/g, '') });
-
-function csvCell(value) {
-  if (value && typeof value === 'object') return value.text ? `"=""${value.text}"""` : '';
-  let text = value == null ? '' : String(value);
-  // Spreadsheet apps treat a leading = + - @ as a formula: keep team-entered text as plain text.
-  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
-  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-}
-
-const pad = (n) => String(n).padStart(2, '0');
-const isoTime = (millis) => {
-  if (!millis) return '';
-  const d = new Date(millis);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-};
-
+// Escaping, formula protection and the download itself live in /organiser/csv.js.
 function exportCsv(kind) {
   const list = visible();
   if (!list.length) { message('There are no teams in this list to export.'); return; }
@@ -532,14 +539,8 @@ function exportCsv(kind) {
     : [['Reference', 'Team name', 'Track', 'Status', 'Role', 'Name', 'Email', 'Phone', 'College', 'Year', 'Degree', 'Department'],
       ...list.flatMap((t) => t.members.map((m, i) => [t.reference, t.teamName, trackName(t.track), statusLabel[t.status] || t.status,
         i === 0 ? 'Leader' : 'Member', m.name, m.email, asText(m.phone), m.institution, m.year, m.degree === 'Other' ? m.degreeOther : m.degree, m.department]))];
-  const text = '﻿' + rows.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
   const scope = filter.status === 'all' ? 'all' : (statusLabel[filter.status] || '').toLowerCase().replace(/\s+/g, '-');
-  const link = element('a', { href: url, download: `cyberfest-${kind}-${scope}${filter.track === 'all' ? '' : `-${filter.track}`}-${new Date().toISOString().slice(0, 10)}.csv` });
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadCsv(rows, `cyberfest-${kind}-${scope}${filter.track === 'all' ? '' : `-${filter.track}`}-${new Date().toISOString().slice(0, 10)}.csv`);
   success(`Downloaded ${kind === 'teams' ? `${list.length} team${list.length === 1 ? '' : 's'}` : `${rows.length - 1} member${rows.length === 2 ? '' : 's'}`}.`);
 }
 
@@ -547,6 +548,7 @@ function exportCsv(kind) {
 
 function forbidden() {
   headline.hidden = true;
+  sections.hidden = true;
   board.replaceChildren(element('div', { class: 'view' },
     element('h2', { tabindex: '-1' }, 'This page is for organisers.'),
     element('p', { class: 'lead' }, `${user?.email || 'This account'} is not on the organiser list. If you are on a team, open your team page.`),
@@ -578,12 +580,16 @@ async function start() {
   }
 }
 
+initProblems({ board, element, button, run, ask, message, success, api, post, when, facts, currentUser: () => user });
+
+// The skip link moves focus only: changing the hash would switch sections.
+document.querySelector('.skip')?.addEventListener('click', (event) => { event.preventDefault(); board.focus(); });
 window.addEventListener('hashchange', () => { if (teams.length || registration) route(true); });
 viewer.addEventListener('click', (event) => { if (event.target === viewer) viewer.close(); });
 
 onUser((signedIn) => {
   user = signedIn;
   showAccount();
-  if (!user) { location.replace('/login/'); return; }
+  if (!user) { clearMoveDraft(); location.replace('/login/'); return; }
   start();
 });

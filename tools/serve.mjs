@@ -21,7 +21,7 @@ const match = (src) => new RegExp("^" + src.replace(/\(\.\*\)/g, "(.*)") + "$");
 const REDUCE_SHIM = `(()=>{const m=window.matchMedia.bind(window);window.matchMedia=q=>/prefers-reduced-motion:\\s*reduce/.test(q)?{matches:true,media:q,addListener(){},removeListener(){},addEventListener(){},removeEventListener(){}}:m(q)})();`;
 
 // Runs the same handlers Vercel deploys from api/. They need the Firebase key and ADMIN_EMAILS in .env (see README).
-const apis = new Set(['registration', 'team', 'me', 'admin']);
+const apis = new Set(['registration', 'team', 'me', 'admin', 'problems']);
 async function serveApi(name, req, res) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
@@ -63,7 +63,7 @@ createServer((req, res) => {
   }
   for (const h of cfg.headers || []) if (match(h.source).test(p)) for (const kv of h.headers) res.setHeader(kv.key, kv.value);
   let f = join(root, p.endsWith("/") ? p + "index.html" : p);
-  if ((!f.startsWith(root + '\\') && !f.startsWith(root + '/')) || /[\\/]\.|[\\/](src|tools|api|docs|node_modules)([\\/]|$)|[\\/](firebase\.json|firestore\.rules|DEPLOY\.md|package(-lock)?\.json)$|\.log$/i.test(f.slice(root.length))) { res.writeHead(404); return res.end(); }
+  if ((!f.startsWith(root + '\\') && !f.startsWith(root + '/')) || /[\\/]\.|[\\/](src|tools|api|docs|dev|__dev|node_modules)([\\/]|$)|[\\/](firebase(\.[\w-]+)?\.json|firestore\.rules|DEPLOY\.md|package(-lock)?\.json)$|\.log$/i.test(f.slice(root.length))) { res.writeHead(404); return res.end(); }
   if (!existsSync(f) && existsSync(f + ".html")) f += ".html";
   readFile(f, (err, buf) => {
     if (err) { res.writeHead(404); return res.end("not found"); }

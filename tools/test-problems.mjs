@@ -1,8 +1,8 @@
 // End-to-end tests of the Hackathon themes and problem statements (api/_problems.js, /api/problems, /api/admin ps*).
 // Runs only against its own emulators: project demo-cyberfest-ps-test on Firestore 127.0.0.1:8280 and Auth 127.0.0.1:9299
 // (firebase.ps-test.json). It clears that project only, never another emulator project.
-//   npm run test:problems:run    starts those emulators, runs this file, stops them
-//   npm run test:problems        when they already run (npm run emulator:test in another terminal)
+//   node tools/run-problem-tests.mjs    starts those emulators, runs this file, stops them
+//   node tools/test-problems.mjs        when they already run (npx --yes firebase-tools@13.35.1 emulators:start --config firebase.ps-test.json --project demo-cyberfest-ps-test --only firestore,auth in another terminal)
 // All data below is made up.
 import assert from 'node:assert/strict';
 

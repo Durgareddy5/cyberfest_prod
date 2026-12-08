@@ -39,7 +39,7 @@ The tests run every registration and team-page case against local Firebase emula
 
 ### Hackathon problem statements
 
-Organisers create themes with a shared team capacity and problem statements at `/organiser/#ps`, publish and release them, and open selection. The leader of a confirmed Hackathon team chooses one problem statement on the team page. Data model, release/selection rules, reviewer walkthrough and isolated emulator tests (`npm run test:problems:run`) are in [docs/PROBLEM-STATEMENTS.md](docs/PROBLEM-STATEMENTS.md).
+Organisers create themes with a shared team capacity and problem statements at `/organiser/#ps`, publish and release them, and open selection. The leader of a confirmed Hackathon team chooses one problem statement on the team page. Data model, release/selection rules, reviewer walkthrough and isolated emulator tests (`node tools/run-problem-tests.mjs`) are in [docs/PROBLEM-STATEMENTS.md](docs/PROBLEM-STATEMENTS.md).
 
 ## Make changes
 

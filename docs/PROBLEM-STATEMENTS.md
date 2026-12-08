@@ -53,7 +53,7 @@ These commands use only isolated Firebase demo projects. They need Node.js 22+ a
 git clone --branch PS-module --single-branch https://github.com/Durgareddy5/cyberfest_prod.git
 cd cyberfest_prod
 npm ci
-npm run test:problems:run
+node tools/run-problem-tests.mjs
 npm run check:deploy
 ~~~
 

@@ -56,7 +56,7 @@ Requirements: Node.js 22+ and Java 17+ on PATH.
 git clone --branch PS-module --single-branch https://github.com/Durgareddy5/cyberfest_prod.git
 cd cyberfest_prod
 npm ci
-npm run test:problems:run
+node tools/run-problem-tests.mjs
 npm run check:deploy
 ~~~
 
@@ -87,7 +87,7 @@ For a normal browser preview, npm start serves http://localhost:5174/. Its APIs 
 
 ## Deployment, free tier and remaining acceptance checks
 
-- Reuses the existing Vercel API/Firebase Admin architecture. No Cloud Functions, Storage, billing upgrade or new runtime dependency is introduced.
+- Reuses the existing Vercel API/Firebase Admin architecture. No Cloud Functions, Storage, billing upgrade or new runtime dependency is introduced. package.json and package-lock.json are unchanged from main; PS tests use direct Node commands.
 - New collections: psThemes, psAllocations and psActivity. No existing registration migration is required; collections are created when organisers use the module.
 - Spark quotas still apply. Each poll reads about 3 + released-theme-count documents. At three themes, 500 active pages polling every five minutes would use roughly 36,000 reads/hour before other API traffic. Budget for the expected event usage; do not assume all traffic fits within the 50,000 daily free reads.
 - Real Google login on the target host, a Vercel preview, prolonged polling/offline behaviour and event-scale load remain separate checks before production approval. Local startup probes are not an end-to-end deployment test.

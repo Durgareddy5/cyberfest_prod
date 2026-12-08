@@ -1,5 +1,5 @@
 // Runs tools/test-problems.mjs inside its own, isolated emulators (firebase.ps-test.json, project demo-cyberfest-ps-test).
-// Run: npm run test:problems:run
+// Run: node tools/run-problem-tests.mjs
 // On Windows, `firebase emulators:exec` can leave the Firestore emulator's Java process running after it exits.
 // Before and after the run this stops only Java processes started for demo-cyberfest-ps-test, never other emulators.
 import { spawnSync } from 'node:child_process';

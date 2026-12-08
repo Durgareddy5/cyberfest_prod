@@ -63,6 +63,9 @@ function field(parent, { name, label, value = '', type = 'text', choices, max, c
 }
 
 function validationErrors(errors) {
+  // Revalidation replaces earlier errors, so a corrected field (or its former duplicate) is cleared.
+  for (const control of content.querySelectorAll('[aria-invalid]')) control.removeAttribute('aria-invalid');
+  for (const error of content.querySelectorAll('.field-error')) error.hidden = true;
   let first;
   for (const [name, detail] of Object.entries(errors)) {
     const control = document.getElementById(name);
@@ -299,6 +302,13 @@ function route(result, focus = false) {
   if (result.state === 'draft') {
     const { draft } = result;
     Object.assign(state, { track: draft.track, teamName: draft.teamName, teamSize: draft.teamSize, members: draft.members, amount: draft.amount, holdUntil: draft.holdUntil });
+    // A draft saved under older rules (for example, two members with one phone number) is corrected before paying.
+    const { errors } = validateRegistration({ track: draft.track, teamName: draft.teamName, teamSize: draft.teamSize, members: draft.members });
+    if (Object.keys(errors).length) {
+      go(errors.teamName || errors.teamSize ? 1 : 2, focus);
+      validationErrors(errors);
+      return message('Your saved team details need a correction before you pay. Fix the highlighted fields, then continue.');
+    }
     return go(4, focus);
   }
   if (!state.members[0]?.name && state.user.displayName) state.members[0] = { ...state.members[0], name: state.user.displayName };

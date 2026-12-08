@@ -19,6 +19,26 @@ export function isPaymentUtr(value) {
   return typeof value === 'string' && value.length === paymentUtrLength && /^[0-9]+$/.test(value);
 }
 
+const memberLabel = (index) => `Member ${String(index + 1).padStart(2, '0')}${index === 0 ? ' (team lead)' : ''}`;
+const listOf = (items) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`);
+
+// Hackathon: every member, the team lead included, needs their own phone number within the team.
+// Only valid 10-digit numbers are compared; a number with a format error keeps that error instead.
+function duplicatePhones(members, errors) {
+  const byPhone = new Map();
+  members.forEach((member, index) => {
+    if (errors[`member-${index}-phone`] || !/^[0-9]{10}$/.test(member.phone)) return;
+    byPhone.set(member.phone, [...(byPhone.get(member.phone) || []), index]);
+  });
+  for (const indexes of byPhone.values()) {
+    if (indexes.length < 2) continue;
+    for (const index of indexes) {
+      const others = indexes.filter((other) => other !== index).map(memberLabel);
+      errors[`member-${index}-phone`] = `${listOf(others)} ${others.length === 1 ? 'also uses' : 'also use'} this number. Each member needs a different phone number.`;
+    }
+  }
+}
+
 export function validateRegistration(input = {}) {
   const { track, teamSize } = input;
   const teamName = clean(input.teamName);
@@ -52,5 +72,6 @@ export function validateRegistration(input = {}) {
     } else member.degreeOther = '';
     return member;
   });
+  if (track === 'hackathon') duplicatePhones(normalized, errors);
   return { errors, value: { track, teamSize, teamName, members: normalized } };
 }

@@ -46,8 +46,10 @@ async function call(handler, method, path, who, body) {
   return { status: response.status, body: await response.json() };
 }
 
+// Each test person has their own phone number: Hackathon teams refuse a number shared by two members.
+const phoneOf = (name) => '9' + String([...name].reduce((hash, c) => (hash * 31 + c.charCodeAt(0)) % 1_000_000_000, 7)).padStart(9, '0');
 const person = (name, extra = {}) => ({
-  name: name[0].toUpperCase() + name.slice(1) + ' Test', email: `${name}@example.com`, phone: '9876543210',
+  name: name[0].toUpperCase() + name.slice(1) + ' Test', email: `${name}@example.com`, phone: phoneOf(name),
   institution: 'CBIT', year: '3', degree: 'B.Tech', degreeOther: '', department: 'CSE', ...extra,
 });
 const teamOf = (track, teamName, names) => ({ track, teamName, teamSize: names.length, members: names.map((n) => person(n)) });
@@ -135,6 +137,69 @@ await check('submitting the UTR completes registration', async () => {
   assert.equal(proof.contentType, 'image/jpeg');
   assert.equal(proof.transactionReference, '111111111111');
   assert.equal(proof.size, 304);
+});
+
+console.log('Phone numbers within a team');
+
+const withPhones = (track, teamName, names, phones) => ({ ...teamOf(track, teamName, names), members: names.map((n, i) => person(n, { phone: phones[i] })) });
+const holdAs = (leader, body) => call(registration, 'POST', '/api/registration?operation=hold', leader, body);
+
+await check('a Hackathon leader and member cannot share a phone number, even with spaces around it', async () => {
+  const r = await holdAs('pia', withPhones('hackathon', 'Phone Team', ['pia', 'quin', 'ravi'], ['9000000001', ' 9000000001 ', '9000000003']));
+  assert.equal(r.status, 400);
+  assert.match(r.body.fields['member-0-phone'], /Member 02 also uses this number/);
+  assert.match(r.body.fields['member-1-phone'], /Member 01 \(team lead\) also uses this number/);
+  assert.equal(r.body.fields['member-2-phone'], undefined);
+  assert.equal((await draftRef(db, (await token('pia')).uid).get()).exists, false, 'nothing is saved or held');
+  assert.equal((await memberRef(db, 'quin@example.com').get()).exists, false);
+});
+
+await check('two teammates, or all five members, cannot share a phone number', async () => {
+  const pair = await holdAs('pia', withPhones('hackathon', 'Phone Team', ['pia', 'quin', 'ravi', 'sam'], ['9000000001', '9000000002', '9000000002', '9000000004']));
+  assert.equal(pair.status, 400);
+  assert.deepEqual(Object.keys(pair.body.fields).sort(), ['member-1-phone', 'member-2-phone']);
+  const all = await holdAs('pia', withPhones('hackathon', 'Phone Team', ['pia', 'quin', 'ravi', 'sam', 'tess'], Array(5).fill('9000000001')));
+  assert.equal(all.status, 400);
+  assert.equal(Object.keys(all.body.fields).filter((name) => name.endsWith('-phone')).length, 5);
+});
+
+await check('format errors stay as they were; a CTF team may still share a number', async () => {
+  const bad = await holdAs('pia', withPhones('hackathon', 'Phone Team', ['pia', 'quin', 'ravi'], ['+919000000001', '+919000000001', '12345']));
+  assert.match(bad.body.fields['member-0-phone'], /digits only/);
+  assert.match(bad.body.fields['member-1-phone'], /digits only/);
+  assert.match(bad.body.fields['member-2-phone'], /You entered 5 digits/);
+  const ctf = await holdAs('pia', withPhones('ctf', 'Phone Ctf', ['pia', 'quin'], ['9000000001', '9000000001']));
+  assert.equal(ctf.status, 200, JSON.stringify(ctf.body));
+  assert.equal((await call(registration, 'POST', '/api/registration?operation=discard', 'pia', {})).status, 200);
+});
+
+await check('Hackathon teams of 3 and 5 with different numbers are held', async () => {
+  const three = await holdAs('pia', withPhones('hackathon', 'Phone Team', ['pia', 'quin', 'ravi'], ['9000000001', '9000000002', '9000000003']));
+  assert.equal(three.status, 200, JSON.stringify(three.body));
+  const five = await holdAs('pia', withPhones('hackathon', 'Phone Team', ['pia', 'quin', 'ravi', 'sam', 'tess'], ['9000000001', '9000000002', '9000000003', '9000000004', '9000000005']));
+  assert.equal(five.status, 200, JSON.stringify(five.body));
+  assert.equal(five.body.amount, 2500);
+});
+
+await check('an older draft with a shared phone number is refused at payment and nothing is registered', async () => {
+  const uid = (await token('pia')).uid;
+  const draft = draftRef(db, uid);
+  const saved = (await draft.get()).data();
+  await draft.update({ members: saved.members.map((m, i) => (i === 2 ? { ...m, phone: saved.members[0].phone } : m)) });
+  const start = await call(registration, 'GET', '/api/registration?operation=start', 'pia');
+  assert.equal(start.body.state, 'draft', 'the leader can still open the draft to correct it');
+  const r = await call(registration, 'POST', '/api/registration?operation=pay', 'pia', { transactionReference: '909090909090', paymentScreenshot: shot });
+  assert.equal(r.status, 400);
+  assert.match(r.body.fields['member-0-phone'], /Member 03 also uses/);
+  assert.match(r.body.fields['member-2-phone'], /Member 01 \(team lead\) also uses/);
+  assert.equal((await registrationRef(db, uid).get()).exists, false);
+  assert.equal((await utrRef(db, '909090909090').get()).exists, false);
+  assert.equal((await draft.get()).exists, true);
+  // Correcting the members and continuing to payment again saves a valid draft that can be paid.
+  const fixed = await holdAs('pia', withPhones('hackathon', 'Phone Team', ['pia', 'quin', 'ravi', 'sam', 'tess'], ['9000000001', '9000000002', '9000000003', '9000000004', '9000000005']));
+  assert.equal(fixed.status, 200);
+  assert.equal((await call(registration, 'POST', '/api/registration?operation=discard', 'pia', {})).status, 200);
+  assert.equal((await memberRef(db, 'tess@example.com').get()).exists, false);
 });
 
 console.log('Team page');

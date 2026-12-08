@@ -87,3 +87,13 @@
 .cfh-mo-cap{font-family:'IBM Plex Mono',ui-monospace,Menlo,monospace;font-size:13px;line-height:16px;letter-spacing:.04em;color:#C2C1BC;white-space:nowrap}
 .cfh-mo.is-still .cfh-mo-b{display:none}
 @media (prefers-reduced-motion:reduce){.cfh-board,.cfh-scrim{animation:none}}
+/* Improve text selection visibility inside the Practice Flags board */
+.cfh-board ::selection {
+    background-color: #2563EB;
+    color: #FFFFFF;
+}
+
+.cfh-board ::-moz-selection {
+    background-color: #2563EB;
+    color: #FFFFFF;
+}

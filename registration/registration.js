@@ -77,6 +77,16 @@ function validationErrors(errors) {
   return Boolean(first);
 }
 
+// Google sign-in problems, in plain words. Firebase's own messages ("auth/internal-error") are not shown.
+const signInErrors = {
+  'auth/popup-blocked': 'Your browser blocked the Google sign-in window. Allow pop-ups for this site and try again.',
+  'auth/unauthorized-domain': 'Sign-in is not enabled on this web address yet. Please contact the organisers.',
+  'auth/network-request-failed': 'Could not reach Google. Check your connection and try again.',
+  'auth/too-many-requests': 'Too many attempts. Please wait a moment and try again.',
+  // Google's sign-in script could not start, usually an outdated copy of the page in the browser.
+  'auth/internal-error': 'Google sign-in could not start. Reload or hard refresh the page (Ctrl + Shift + R, or Cmd + Shift + R on a Mac) and try again.',
+};
+
 // "Signed in as … · Sign out", above the steps.
 const account = element('p', { class: 'account', hidden: '' });
 stepList.before(account);
@@ -330,7 +340,7 @@ async function run(work, quiet = false) {
       if (!error.fields.transactionReference && !error.fields.paymentScreenshot) go(teamField ? 1 : memberField ? 2 : state.step);
       validationErrors(error.fields);
     }
-    message(error.code === 'auth/popup-blocked' ? 'Your browser blocked the Google sign-in window. Allow pop-ups for this site and try again.'
+    message(String(error.code || '').startsWith('auth/') ? signInErrors[error.code] || 'Sign-in did not complete. Please try again.'
       : error.name === 'TimeoutError' || error instanceof TypeError ? 'Could not reach registration. Check your connection and try again.' : error.message);
   } finally {
     busy = false;

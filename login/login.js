@@ -74,6 +74,8 @@ const signInErrors = {
   'auth/unauthorized-domain': 'Sign-in is not enabled on this web address yet. Please contact the organisers.',
   'auth/network-request-failed': 'Could not reach Google. Check your connection and try again.',
   'auth/too-many-requests': 'Too many attempts. Please wait a moment and try again.',
+  // Google's sign-in script could not start, usually an outdated copy of the page in the browser.
+  'auth/internal-error': 'Google sign-in could not start. Reload or hard refresh the page (Ctrl + Shift + R, or Cmd + Shift + R on a Mac) and try again.',
 };
 
 function start() {

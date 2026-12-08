@@ -5,7 +5,7 @@
 import { api, onUser, post, signOut } from '/login/auth.js';
 import { tracks } from '/registration/rules.js';
 import { asText, downloadCsv, isoTime } from '/organiser/csv.js';
-import { initProblems, route as routeProblems } from '/organiser/problems.js';
+import { clearMoveDraft, initProblems, route as routeProblems } from '/organiser/problems.js';
 
 const board = document.getElementById('board');
 const sections = document.getElementById('sections');
@@ -580,7 +580,7 @@ async function start() {
   }
 }
 
-initProblems({ board, element, button, run, ask, message, success, api, post, when, facts });
+initProblems({ board, element, button, run, ask, message, success, api, post, when, facts, currentUser: () => user });
 
 // The skip link moves focus only: changing the hash would switch sections.
 document.querySelector('.skip')?.addEventListener('click', (event) => { event.preventDefault(); board.focus(); });
@@ -590,6 +590,6 @@ viewer.addEventListener('click', (event) => { if (event.target === viewer) viewe
 onUser((signedIn) => {
   user = signedIn;
   showAccount();
-  if (!user) { location.replace('/login/'); return; }
+  if (!user) { clearMoveDraft(); location.replace('/login/'); return; }
   start();
 });

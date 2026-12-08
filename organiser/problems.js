@@ -414,10 +414,46 @@ async function deleteTheme(theme) {
 
 // ---- Moving a team ------------------------------------------------------------------------------------
 
-function moveTeam(teamId) {
+// An open Move/Assign popup survives a reload of this tab: sessionStorage keeps the team, target and reason for the
+// signed-in organiser only. It is never submitted on restore, and it is cleared whenever the popup closes.
+const moveKeyPrefix = 'cyberfest.organiser.move:';
+const moveKey = () => { const uid = ui.currentUser?.()?.uid; return uid ? moveKeyPrefix + uid : ''; };
+
+function readMoveDraft() {
+  try {
+    const key = moveKey();
+    const saved = key ? JSON.parse(sessionStorage.getItem(key) || 'null') : null;
+    return saved && typeof saved.teamId === 'string' ? saved : null;
+  } catch { return null; }
+}
+
+function writeMoveDraft(saved) {
+  try { const key = moveKey(); if (key) sessionStorage.setItem(key, JSON.stringify(saved)); } catch { /* storage unavailable: nothing to restore */ }
+}
+
+export function clearMoveDraft() {
+  try {
+    for (const key of Object.keys(sessionStorage)) if (key.startsWith(moveKeyPrefix)) sessionStorage.removeItem(key);
+  } catch { /* storage unavailable */ }
+}
+
+const sameAllocation = (a, b) => (a?.themeId || null) === (b?.themeId || null) && (a?.psId || null) === (b?.psId || null);
+
+// After the first load of this tab: reopen a popup that was open when the page was reloaded, if it still makes sense.
+function restoreMove() {
+  const saved = readMoveDraft();
+  if (!saved) return;
+  clearMoveDraft();
+  const team = teamById(saved.teamId);
+  if (!team) { ui.message('The team in your unfinished Move/Assign is no longer a confirmed Hackathon team. Nothing was changed.'); return; }
+  moveTeam(team.id, saved);
+}
+
+function moveTeam(teamId, saved = null) {
   const team = teamById(teamId);
   if (!team) return;
   const current = allocationOf(teamId);
+  const snapshot = current ? { themeId: current.themeId, psId: current.psId } : null;
   const dialog = e('dialog', { 'aria-labelledby': 'move-title' });
   const select = e('select', { id: 'move-target', required: true }, e('option', { value: '' }, 'Choose…'));
   for (const theme of data.themes.filter((t) => t.released && t.published)) {
@@ -440,12 +476,25 @@ function moveTeam(teamId) {
       e('span', { class: 'hint' }, 'Only released themes are listed. A full theme takes no new team.')),
     e('div', { class: 'field' }, e('label', { for: 'move-reason' }, 'Reason (kept in the activity log)'), reason),
     error,
-    e('div', { class: 'ask-actions' }, e('button', { type: 'submit', class: 'action secondary', value: 'cancel' }, 'Cancel'), ok)));
+    // formnovalidate: Cancel closes the popup even while the required fields are empty or invalid.
+    e('div', { class: 'ask-actions' }, e('button', { type: 'submit', class: 'action secondary', value: 'cancel', formnovalidate: true }, 'Cancel'), ok)));
   ok.addEventListener('click', (event) => {
     const problem = !select.value ? 'Choose where to move the team.' : reason.value.trim().length < 3 ? 'Write a reason of 3–300 characters.' : '';
     if (problem) { event.preventDefault(); error.textContent = problem; error.hidden = false; (select.value ? reason : select).focus(); }
   });
+  if (saved) {
+    // Restore only what still applies: a target that is still offered, for a team whose choice has not changed since.
+    const option = [...select.options].find((o) => o.value === saved.target);
+    const stale = !sameAllocation(saved.current, snapshot);
+    if (saved.target && option && !option.disabled && !stale) select.value = saved.target;
+    else if (saved.target) { error.textContent = stale ? 'This team\'s choice changed since you started. Check it and choose again.' : 'The problem statement you chose is no longer available. Choose again.'; error.hidden = false; }
+    reason.value = typeof saved.reason === 'string' ? saved.reason.slice(0, 300) : '';
+  }
+  const remember = () => writeMoveDraft({ teamId, target: select.value, reason: reason.value, current: snapshot });
+  select.addEventListener('change', remember);
+  reason.addEventListener('input', remember);
   dialog.addEventListener('close', () => {
+    clearMoveDraft();
     dialog.remove();
     if (dialog.returnValue !== 'ok') return;
     const [themeId, psId] = select.value === 'clear' ? [null, null] : select.value.split('/');
@@ -458,7 +507,8 @@ function moveTeam(teamId) {
   });
   document.body.append(dialog);
   dialog.showModal();
-  select.focus();
+  remember();
+  (saved && select.value ? reason : select).focus();
 }
 
 // ---- CSV ----------------------------------------------------------------------------------------------
@@ -503,8 +553,9 @@ export async function route(focus = true) {
   try {
     await load();
     draw(focus);
+    restoreMove();
   } catch (error) {
-    if (error.status === 401 || error.status === 403) throw error;
+    if (error.status === 401 || error.status === 403) { clearMoveDraft(); throw error; }
     ui.board.replaceChildren(e('div', { class: 'view' },
       e('h2', {}, 'We could not load problem statements.'),
       e('p', { class: 'lead' }, 'Check your connection, then try again.'),

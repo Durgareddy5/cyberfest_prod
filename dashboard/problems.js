@@ -216,7 +216,7 @@ export function mountProblems(container, { api, post, onSignedOut }) {
       lines.push(el('p', {}, theme.remaining <= 1 ? 'This takes the last place in this theme.' : `This takes one of ${theme.remaining} places left in this theme.`));
     }
     lines.push(el('p', {}, theme.allowChanges ? 'You can change it while selection stays open.' : 'Once saved, this choice is final.'));
-    const cancel = el('button', { type: 'submit', class: 'action secondary', value: 'cancel' }, 'Cancel');
+    const cancel = el('button', { type: 'submit', class: 'action secondary', value: 'cancel', formnovalidate: true }, 'Cancel');
     dialog.replaceChildren(el('form', { method: 'dialog' },
       el('h2', { id: 'ps-dialog-title' }, `Choose ${statement.id} · ${statement.title}?`),
       ...lines,

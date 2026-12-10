@@ -647,7 +647,7 @@ class Component extends DCLogic {
       dot: this.huntHas(i) ? 'var(--blue)' : 'transparent', state: this.huntHas(i) ? 'practice flag captured' : 'practice flag not yet found'
     }));
     const sess = [
-      ['A', 'Panel Discussion', 'Expert panel in the Assembly Hall on Day 1, 11:15 AM – 1:00 PM, with audience Q&A. Separate ₹500 fee, limited to 100 attendees. Topic and panelists to be announced.'],
+      ['A', 'Panel Discussion', 'Expert panel in the Assembly Hall on Day 1, 11:15 AM – 1:00 PM, with audience Q&A. limited to 100 attendees. Topic and panelists to be announced.'],
       ['B', 'Workshops', 'Hands-on sessions on Day 1, 11:15 AM – 1:00 PM. No registration needed. Topics and facilitators to be announced.'],
       ['C', 'Judging', 'Hackathon projects are evaluated by a judging panel. Panel members and criteria for 2027 to be announced.']
     ];

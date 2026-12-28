@@ -97,7 +97,7 @@ class Component extends DCLogic {
     };
     this.wuHint = () => { const w = this.state.wu || {}; this.setState({ wu: Object.assign({}, w, { hints: Math.min(2, (w.hints || 0) + 1) }) }); };
     this.wuReset = () => this.setState({ wu: { st: '', msg: '', hints: 0, again: true } });
-    this.sessEnter = ['A', 'B', 'C'].map((k) => () => { if (this.hoverCapable) this.setState({ sh: k }); });
+    this.sessEnter = ['A', 'B'].map((k) => () => { if (this.hoverCapable) this.setState({ sh: k }); });
     this.sessOff = () => this.setState({ sh: '' });
     this.catEnter = [1, 2, 3, 4, 5, 6].map((i) => () => { this.netHover = i; this.setState({ hc: i }); this.kickNet(); });
     this.netOff = () => { this.netHover = 0; this.setState({ hc: 0 }); this.kickNet(); };
@@ -647,9 +647,8 @@ class Component extends DCLogic {
       dot: this.huntHas(i) ? 'var(--blue)' : 'transparent', state: this.huntHas(i) ? 'practice flag captured' : 'practice flag not yet found'
     }));
     const sess = [
-      ['A', 'Panel Discussion', 'Expert panel in the Assembly Hall on Day 1, 11:15 AM – 1:00 PM, with audience Q&A. Limited to 100 attendees. Topic and panelists to be announced.'],
-      ['B', 'Workshops', 'Hands-on sessions on Day 1, 11:15 AM – 1:00 PM. No registration needed. Topics and facilitators to be announced.'],
-      ['C', 'Judging', 'Hackathon projects are evaluated by a judging panel. Panel members and criteria for 2027 to be announced.']
+      ['A', 'Workshops', 'Hands-on sessions on Day 1, 11:15 AM – 1:00 PM. No registration needed. Topics and facilitators to be announced.'],
+      ['B', 'Judging', 'Hackathon projects are evaluated by a judging panel. Panel members and criteria for 2027 to be announced.']
     ];
     const sessions = sess.map((x, i) => {
       const on = st.sh === x[0];
@@ -679,9 +678,9 @@ class Component extends DCLogic {
     contacts.forEach((c) => { c.copy = this.copyFns[c.phone] || (this.copyFns[c.phone] = () => this.copyText(c.phone, c.name + "'s number")); });
     const FQ = [
       ['When is CyberFest 2027?', 'CyberFest 2027 takes place on 29–30 January 2027. See the Schedule section for the programme.'],
-      ['How do I register?', 'Open registration from the Register section. Choose CTF or Hackathon and have your team details ready. Slots are limited, so register early. Workshops do not need registration. The panel discussion is limited to 100 seats.'],
+      ['How do I register?', 'Open registration from the Register section. Choose CTF or Hackathon and have your team details ready. Slots are limited, so register early. Workshops do not need registration.'],
       ['Who can take part?', 'CyberFest brings students from across the country to one campus. Eligibility and team rules will be published with registration.'],
-      ['What can I take part in?', 'Two competitions, Capture The Flag and the Hackathon, with an expert panel discussion and workshops planned alongside them. CTF teams have 1–3 members and Hackathon teams have 3–5. See the Hackathon section for its eight themes. Each competition has a ₹1,00,000 prize pool. Formats are still to be announced.'],
+      ['What can I take part in?', 'Two competitions, Capture The Flag and the Hackathon, with workshops planned alongside them. CTF teams have 1–3 members and Hackathon teams have 3–5. See the Hackathon section for its eight themes. Each competition has a ₹1,00,000 prize pool. Formats are still to be announced.'],
       ['Where will it take place?', 'At Chaitanya Bharathi Institute of Technology (CBIT), Gandipet, Hyderabad, Telangana 500075. Halls and labs for each track will be announced.'],
       ['Can my organisation partner with CyberFest?', 'Yes. Partnership opportunities for 2027 are open; write to ccc@cbit.ac.in with “CyberFest 2027 partnership” in the subject.']
     ];

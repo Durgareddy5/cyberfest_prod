@@ -36,6 +36,15 @@
 .control-copy .chip { color: var(--paper); }
 .control-actions { display: flex; flex-wrap: wrap; gap: 12px; }
 
+.whatsapp-settings { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.whatsapp-settings summary { min-height: 44px; padding: 10px 0; cursor: pointer; font-weight: 600; }
+.whatsapp-form { display: flex; flex-wrap: wrap; gap: 16px; margin: 6px 0 10px; }
+.whatsapp-form .field { flex: 1 1 320px; }
+/* Level with the input, below its label, however many lines the hint and error take. */
+.whatsapp-form .action { align-self: flex-start; margin-top: 30px; }
+.whatsapp-saved { flex: 1 0 100%; margin: 0; color: var(--cyan); font-size: 14px; }
+.whatsapp-saved:empty { display: none; }
+
 /* Numbers */
 .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
 .stat { min-width: 0; padding: 24px clamp(14px, 2vw, 24px) 22px; border-left: 1px solid var(--hair); }
@@ -147,6 +156,7 @@ dialog::backdrop { background: rgba(6, 7, 9, .78); backdrop-filter: blur(3px); }
   .row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 480px) {
+  .whatsapp-form .action { margin-top: 0; }
   .control-actions, .control-actions .action, .decide-actions .action, .danger-zone .action { width: 100%; }
   .team-nav-end { width: 100%; margin-left: 0; }
   .team-nav-end .action { flex: 1; }

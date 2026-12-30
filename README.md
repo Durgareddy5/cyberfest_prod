@@ -26,6 +26,7 @@ Teams register and check their status with Google sign-in. Organisers are the Go
 Each person can be on only one team, across CTF and Hackathon. The server enforces this, the 60-minute reservation and unique UTRs inside Firestore transactions. Browsers cannot read or write Firestore directly: [firestore.rules](firestore.rules) denies all client access, and every request goes through the API in [api/](api/).
 
 - In Firestore, `publicConfig/payment` holds `enabled` (Boolean), `payeeName` (String) and `qrImageUrl` (String). The organiser desk's Open/Close switch sets `enabled`. Closing stops new teams, edits and payments and deletes unpaid drafts, while submitted payments can still be verified.
+- `privateConfig/whatsapp` holds `url`, the WhatsApp group invite set on the organiser desk. The API returns it only to members of teams whose payment is submitted or verified.
 - Payment screenshots are kept in `paymentScreenshots/<registration id>` (a JPG of at most 600 KB, shrunk in the browser).
 - See [DEPLOY.md](DEPLOY.md) for the one-time setup, done entirely in the Firebase and Vercel websites.
 

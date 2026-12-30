@@ -25,6 +25,9 @@ const tabs = [['pending_verification', 'To verify'], ['confirmed', 'Onboarded'],
 let user = null;
 let teams = [];
 let registration = null;
+let whatsappUrl = '';
+// The board is rebuilt often (tabs, filters, refresh): keep the panel open and an unsaved link in place.
+const invitePanel = { open: false, draft: null };
 let busy = false;
 let queue = [];
 const filter = { status: 'pending_verification', track: 'all', query: '' };
@@ -89,6 +92,7 @@ async function load() {
   const data = await api('/api/admin?operation=overview');
   teams = data.teams;
   registration = data.registration;
+  whatsappUrl = data.whatsappUrl || '';
 }
 
 // ---- Headline numbers ----------------------------------------------------------------------------------
@@ -120,6 +124,51 @@ function registrationPanel() {
   if (!registration.open && rejected) controls.append(button(`Remove rejected teams (${rejected})`, removeRejected, 'action danger'));
   panel.append(controls);
   return panel;
+}
+
+function whatsappPanel() {
+  const input = element('input', {
+    id: 'whatsapp-url', type: 'url', value: invitePanel.draft ?? whatsappUrl, autocomplete: 'off', spellcheck: 'false',
+    placeholder: 'https://chat.whatsapp.com/…', 'aria-describedby': 'whatsapp-hint whatsapp-error',
+  });
+  const problem = element('span', { class: 'field-error', id: 'whatsapp-error', hidden: true });
+  // Shown next to the form: the page-wide messages sit below the team list, out of sight from here.
+  const saved = element('p', { class: 'whatsapp-saved', role: 'status' });
+  const save = element('button', { type: 'submit', class: 'action secondary' }, 'Save link');
+  const clearMessages = () => {
+    input.removeAttribute('aria-invalid');
+    problem.hidden = true;
+    saved.textContent = '';
+  };
+  input.addEventListener('input', () => { invitePanel.draft = input.value; clearMessages(); });
+  // The server checks the link, so its message is used instead of the browser's generic one.
+  const form = element('form', { class: 'whatsapp-form', novalidate: true, onsubmit: async (event) => {
+    event.preventDefault();
+    if (busy) return;
+    clearMessages();
+    await run(async () => {
+      try {
+        const result = await post('/api/admin?operation=whatsapp', { url: input.value.trim() });
+        whatsappUrl = result.whatsappUrl;
+        invitePanel.draft = null;
+        input.value = whatsappUrl;
+        saved.textContent = whatsappUrl ? 'WhatsApp group link saved.' : 'WhatsApp group link removed.';
+      } catch (error) {
+        if (error.status === 401 || error.status === 403) throw error;
+        input.setAttribute('aria-invalid', 'true');
+        problem.textContent = errorText(error);
+        problem.hidden = false;
+      }
+    });
+    // Controls are disabled while saving, which drops the keyboard focus.
+    (problem.hidden ? save : input).focus();
+  } },
+    element('div', { class: 'field' },
+      element('label', { for: input.id }, 'WhatsApp group invite link'), input,
+      element('span', { class: 'hint', id: 'whatsapp-hint' }, 'Teams see this link as soon as they submit payment details. Save an empty field to hide it.'), problem),
+    save, saved);
+  return element('details', { class: 'whatsapp-settings', open: invitePanel.open, ontoggle: (event) => { invitePanel.open = event.target.open; } },
+    element('summary', {}, 'WhatsApp group'), form);
 }
 
 function stats() {
@@ -187,7 +236,7 @@ function renderList() {
 
 function renderBoard({ focus = false, keep } = {}) {
   const view = element('div', { class: 'view' },
-    registrationPanel(), stats(), toolbar(),
+    registrationPanel(), whatsappPanel(), stats(), toolbar(),
     element('p', { class: 'list-count', id: 'list-count', 'aria-live': 'polite' }),
     element('div', { id: 'team-list', class: 'team-list' }));
   board.replaceChildren(view);
@@ -369,6 +418,9 @@ function route(focus = true) {
 
 // ---- Actions -------------------------------------------------------------------------------------------
 
+const errorText = (error) => (error.name === 'TimeoutError' || error instanceof TypeError
+  ? 'Could not reach the server. Check your connection and try again.' : error.message);
+
 async function run(work) {
   if (busy) return;
   busy = true;
@@ -382,7 +434,7 @@ async function run(work) {
   catch (error) {
     if (error.status === 401) { await signOut(); return; }
     if (error.status === 403) { forbidden(); return; }
-    message(error.name === 'TimeoutError' || error instanceof TypeError ? 'Could not reach the server. Check your connection and try again.' : error.message);
+    message(errorText(error));
     if (error.fields?.reason) {
       const field = document.getElementById('reason-error');
       if (field) { field.textContent = error.fields.reason; field.hidden = false; document.getElementById('reason')?.focus(); }

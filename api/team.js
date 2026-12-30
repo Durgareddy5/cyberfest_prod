@@ -1,7 +1,7 @@
 // Team page API, served by Vercel at /api/team. Any member of a registered team can use it.
 //
 //   GET  /api/team                     What this person may see, decided by the team's status:
-//        pending   payment submitted, under verification  -> track, status and reference only
+//        pending   payment submitted, under verification  -> track, status, reference and group invite
 //        rejected  payment not verified by an organiser   -> track, reference, reason; a new UTR may be sent while open
 //        onboarded verified by an organiser               -> the full team page
 //        draft     the leader has an unfinished, unpaid registration
@@ -11,7 +11,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { isPaymentUtr, paymentScreenshotError, paymentUtrError } from '../registration/rules.js';
 import { database, json, jsonBody, logError, verifiedUser } from './_firebase.js';
 import {
-  PAYMENT_BODY_LIMIT, configRef, draftRef, memberRef, publicPayment, registrationRef, screenshotFrom, screenshotRecord, screenshotRef, shortTrack, utrRef,
+  PAYMENT_BODY_LIMIT, configRef, draftRef, inviteFields, inviteRef, memberRef, publicPayment, registrationRef, screenshotFrom, screenshotRecord, screenshotRef, shortTrack, utrRef,
 } from './_team.js';
 
 const trackNames = { ctf: 'Capture The Flag', hackathon: 'Hackathon' };
@@ -41,7 +41,13 @@ async function current(user) {
   const [member, draft, config] = await db.getAll(memberRef(db, user.email), draftRef(db, user.uid), configRef(db));
   if (member.exists && member.data().status === 'registered') {
     const team = await registrationRef(db, member.data().registrationId).get();
-    if (team.exists) return [200, view(team.data(), user, publicPayment(config.data()))];
+    if (team.exists) {
+      const result = view(team.data(), user, publicPayment(config.data()));
+      if (result.state === 'pending' || result.state === 'onboarded') {
+        Object.assign(result, inviteFields(await inviteRef(db).get()));
+      }
+      return [200, result];
+    }
   }
   if (draft.exists && publicPayment(config.data()).open) return [200, { state: 'draft' }];
   return [200, { state: 'none' }];
@@ -54,7 +60,7 @@ async function resubmit(user, body) {
   if (!screenshot) return [400, { error: paymentScreenshotError, fields: { paymentScreenshot: paymentScreenshotError } }];
   const db = database();
   return db.runTransaction(async (tx) => {
-    const [member, config, claim] = await tx.getAll(memberRef(db, user.email), configRef(db), utrRef(db, utr));
+    const [member, config, claim, invite] = await tx.getAll(memberRef(db, user.email), configRef(db), utrRef(db, utr), inviteRef(db));
     if (!member.exists || member.data().status !== 'registered') return [404, { error: 'You are not on a registered team.' }];
     const teamRef = registrationRef(db, member.data().registrationId);
     const teamSnap = await tx.get(teamRef);
@@ -74,7 +80,7 @@ async function resubmit(user, body) {
       status: 'pending_verification', transactionReference: utr, rejectionReason: FieldValue.delete(),
       paymentReportedAt: FieldValue.serverTimestamp(),
     });
-    return [200, { state: 'pending', track: shortTrack(team.track), reference: team.reference }];
+    return [200, { state: 'pending', track: shortTrack(team.track), reference: team.reference, ...inviteFields(invite) }];
   });
 }
 

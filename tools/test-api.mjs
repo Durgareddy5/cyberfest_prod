@@ -339,11 +339,36 @@ await check('organisers can open registration', async () => {
 });
 
 let lena;
+const inviteUrl = 'https://chat.whatsapp.com/ExampleInvite123?mode=ac_t';
+await check('only organisers can set a valid WhatsApp group invite', async () => {
+  assert.equal((await adminCall('POST', 'whatsapp', 'bob', { url: inviteUrl })).status, 403);
+  assert.equal((await call(admin, 'POST', '/api/admin?operation=whatsapp', null, { url: inviteUrl })).status, 401);
+  assert.equal((await call(team, 'GET', '/api/team', 'alice')).body.whatsappUrl, undefined, 'nothing is shown before a link is set');
+  assert.equal((await adminCall('POST', 'whatsapp', 'organiser', { url: `  ${inviteUrl} ` })).status, 200, 'pasted spaces are trimmed');
+  for (const url of ['javascript:alert(1)', 'http://chat.whatsapp.com/ExampleInvite123', 'https://chat.whatsapp.com.example.org/test',
+    'https://chat.whatsapp.com@example.org/test', 'https://chat.whatsapp.com/', 'https://chat.whatsapp.com/Example\nInvite',
+    'https://chat.whatsapp.com/' + 'a'.repeat(512), '   ', null, 5, undefined]) {
+    assert.equal((await adminCall('POST', 'whatsapp', 'organiser', { url })).status, 400, String(url));
+  }
+  // A refused link leaves the saved one in place.
+  assert.equal((await adminCall('GET', 'overview', 'organiser')).body.whatsappUrl, inviteUrl);
+  assert.equal((await call(team, 'GET', '/api/team', 'alice')).body.whatsappUrl, inviteUrl);
+});
+
 await check('the overview lists registered teams but never drafts', async () => {
   assert.equal((await call(registration, 'POST', '/api/registration?operation=hold', 'kate', teamOf('ctf', 'Kate Draft', ['kate']))).status, 200);
   assert.equal((await call(registration, 'POST', '/api/registration?operation=hold', 'lena', teamOf('hackathon', 'Lena Labs', ['lena', 'mia', 'noor']))).status, 200);
-  assert.equal((await call(registration, 'POST', '/api/registration?operation=pay', 'lena', { transactionReference: '777777777777', paymentScreenshot: shot })).status, 201);
+  const submitted = await call(registration, 'POST', '/api/registration?operation=pay', 'lena', { transactionReference: '777777777777', paymentScreenshot: shot });
+  assert.equal(submitted.status, 201);
+  assert.equal(submitted.body.whatsappUrl, inviteUrl);
   lena = (await token('lena')).uid;
+  assert.equal((await call(team, 'GET', '/api/team', 'lena')).body.whatsappUrl, inviteUrl);
+  assert.equal((await call(team, 'GET', '/api/team', 'mia')).body.whatsappUrl, inviteUrl);
+  for (const [name, state] of [['kate', 'draft'], ['outsider', 'none']]) {
+    const seen = (await call(team, 'GET', '/api/team', name)).body;
+    assert.equal(seen.state, state);
+    assert.equal(seen.whatsappUrl, undefined);
+  }
   const r = await adminCall('GET', 'overview', 'organiser');
   assert.equal(r.status, 200);
   const names = r.body.teams.map((t) => t.teamName);
@@ -377,10 +402,25 @@ await check('rejecting shows the reason to the team', async () => {
   assert.equal(r.body.team.rejectedBy, 'organiser@example.com');
   const seen = await call(team, 'GET', '/api/team', 'mia');
   assert.equal(seen.body.state, 'rejected');
+  assert.equal(seen.body.whatsappUrl, undefined);
   assert.equal(seen.body.reason, 'UTR not in the statement.');
   const again = await adminCall('POST', 'reject', 'organiser', { id: lena, status: 'pending_verification', reason: 'Twice.' });
   assert.equal(again.status, 409, 'a second organiser cannot reject it again');
   assert.match(again.body.error, /rejected by organiser@example.com/);
+});
+
+await check('a corrected payment returns the invite straight away; a new rejection hides it again', async () => {
+  const sent = await call(team, 'POST', '/api/team?operation=resubmit', 'mia', { transactionReference: '777777777778', paymentScreenshot: shot });
+  assert.equal(sent.status, 200, JSON.stringify(sent.body));
+  assert.equal(sent.body.state, 'pending');
+  assert.equal(sent.body.whatsappUrl, inviteUrl);
+  for (const name of ['lena', 'mia', 'noor']) assert.equal((await call(team, 'GET', '/api/team', name)).body.whatsappUrl, inviteUrl);
+  assert.equal((await adminCall('POST', 'reject', 'organiser', { id: lena, status: 'pending_verification', reason: 'Still not in the statement.' })).status, 200);
+  for (const name of ['lena', 'mia', 'noor']) {
+    const seen = (await call(team, 'GET', '/api/team', name)).body;
+    assert.equal(seen.state, 'rejected');
+    assert.equal(seen.whatsappUrl, undefined);
+  }
 });
 
 await check('a rejected payment can still be confirmed: the team is onboarded', async () => {
@@ -392,7 +432,17 @@ await check('a rejected payment can still be confirmed: the team is onboarded', 
   const seen = await call(team, 'GET', '/api/team', 'noor');
   assert.equal(seen.body.state, 'onboarded');
   assert.equal(seen.body.teamName, 'Lena Labs');
+  assert.equal(seen.body.whatsappUrl, inviteUrl);
   assert.equal((await adminCall('POST', 'confirm', 'organiser', { id: lena, status: 'confirmed' })).status, 409);
+});
+
+await check('changing and clearing the invite updates already verified teams', async () => {
+  const url = 'https://chat.whatsapp.com/NewInvite123';
+  assert.equal((await adminCall('POST', 'whatsapp', 'organiser', { url })).status, 200);
+  assert.equal((await call(team, 'GET', '/api/team', 'lena')).body.whatsappUrl, url);
+  assert.equal((await adminCall('POST', 'whatsapp', 'organiser', { url: '' })).status, 200);
+  assert.equal((await call(team, 'GET', '/api/team', 'noor')).body.whatsappUrl, undefined);
+  assert.equal((await adminCall('GET', 'overview', 'organiser')).body.whatsappUrl, '');
 });
 
 await check('rejected teams can be removed in bulk only after closing', async () => {

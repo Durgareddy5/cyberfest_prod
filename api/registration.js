@@ -10,7 +10,7 @@ import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { feePerMember, isPaymentUtr, paymentScreenshotError, paymentUtrError, validateRegistration } from '../registration/rules.js';
 import { database, json, jsonBody, logError, verifiedUser } from './_firebase.js';
 import {
-  HOLD_MINUTES, PAYMENT_BODY_LIMIT, configRef, conflictMessage, draftRef, memberConflict, memberRef, publicPayment,
+  HOLD_MINUTES, PAYMENT_BODY_LIMIT, configRef, conflictMessage, draftRef, inviteFields, inviteRef, memberConflict, memberRef, publicPayment,
   referenceFor, registrationRef, screenshotFrom, screenshotRecord, screenshotRef, shortTrack, utrRef,
 } from './_team.js';
 
@@ -104,7 +104,7 @@ async function pay(user, body) {
   const db = database();
   return db.runTransaction(async (tx) => {
     const now = Date.now();
-    const [config, draftSnap, claim] = await tx.getAll(configRef(db), draftRef(db, user.uid), utrRef(db, utr));
+    const [config, draftSnap, claim, invite] = await tx.getAll(configRef(db), draftRef(db, user.uid), utrRef(db, utr), inviteRef(db));
     if (!publicPayment(config.data()).open) return [503, { error: `${closedError} Payments are no longer accepted.`, state: 'closed' }];
     if (!draftSnap.exists) return [404, { error: 'No registration in progress. Start again.', state: 'new' }];
     const draft = draftSnap.data();
@@ -138,7 +138,7 @@ async function pay(user, body) {
     tx.create(utrRef(db, utr), { registrationId: user.uid });
     tx.set(screenshotRef(db, user.uid), screenshotRecord(screenshot, utr, user.email));
     tx.delete(draftSnap.ref);
-    return [201, { reference, track: shortTrack(value.track) }];
+    return [201, { reference, track: shortTrack(value.track), ...inviteFields(invite) }];
   });
 }
 

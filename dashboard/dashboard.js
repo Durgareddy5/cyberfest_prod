@@ -1,5 +1,5 @@
 // Team page. Every member signs in with Google; the server (/api/team) decides what they may see:
-//   pending   payment under verification: track, status and reference only
+//   pending   payment under verification: track, status, reference and group invite
 //   rejected  payment not verified: the organiser's reason, and a new UTR while registration is open
 //   onboarded verified by an organiser: the full team page
 //   draft / none: not a registered team yet
@@ -71,9 +71,18 @@ function showAccount() {
   account.replaceChildren('Signed in as ', element('b', {}, user.email), button('Sign out', () => { if (!busy) signOut(); }, 'action link'));
 }
 
+function whatsappLink(team) {
+  if (!team.whatsappUrl) return null;
+  return element('a', {
+    class: 'action', href: team.whatsappUrl, target: '_blank', rel: 'noopener noreferrer',
+    'aria-label': 'Join WhatsApp group (opens in a new tab)',
+  }, 'Join WhatsApp group', element('span', { 'aria-hidden': 'true' }, '↗'));
+}
+
 function pending(team, focus) {
   show('Your payment is being verified.', { badge: ['pending', 'Payment under verification'], focus },
     facts([['Track', team.track], ['Registration reference', team.reference, 'ref']]),
+    whatsappLink(team),
     element('p', { class: 'next' }, 'Your registration has been received. The organisers are checking your payment against their records. Your team details will appear here once your team is onboarded. Keep your reference handy if you contact the organisers.'));
   actions.append(link('Contact the organisers', '/#contact', 'action secondary'));
 }
@@ -149,6 +158,7 @@ function onboarded(team, focus) {
       ['Team total', `${rupees.format(team.amount)} · UTR ending ${team.utrEnding}`],
       ['Verified', team.verifiedAt ? dateTime.format(new Date(team.verifiedAt)) : ''],
     ]),
+    whatsappLink(team),
     problems,
     element('p', { class: 'section-label' }, `Team members · ${team.members.length}`),
     roster);

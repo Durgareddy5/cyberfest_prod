@@ -144,6 +144,12 @@ function showSubmitted(result) {
   facts(heading.parentElement, [['Track', result.track], ['Registration reference', result.reference, 'ref']]);
   heading.parentElement.append(element('p', { class: 'lead', style: 'margin-top:20px' },
     'Keep this reference. The organisers will verify your payment and onboard your team. Your full team page opens after that. Every member can log in with their Google account to check the status.'));
+  if (result.whatsappUrl) {
+    heading.parentElement.append(element('a', {
+      class: 'action', style: 'margin-top:24px', href: result.whatsappUrl, target: '_blank', rel: 'noopener noreferrer',
+      'aria-label': 'Join WhatsApp group (opens in a new tab)',
+    }, 'Join WhatsApp group', element('span', { 'aria-hidden': 'true' }, '↗')));
+  }
   actions.append(linkButton('Go to your team page', '/dashboard/'));
   heading.focus();
 }

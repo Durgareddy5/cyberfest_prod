@@ -6,6 +6,7 @@
 //   POST ?operation=reject   { id, status, reason }  Payment not verified, with a reason the team sees.
 //   POST ?operation=remove   { id }                  Delete a team; its members become free to join another team.
 //   POST ?operation=registration { open }            Open or close registration. Closing also discards drafts.
+//   POST ?operation=whatsapp { url }                 Set the registered teams' group invite, or clear it with an empty string.
 //   POST ?operation=removeRejected                   After closing: delete every team whose payment is still rejected.
 //   Removing a team also frees its Hackathon problem statement place (api/_problems.js), in the same transaction.
 //
@@ -26,7 +27,7 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import { adminEmails, database, json, jsonBody, logError, verifiedUser } from './_firebase.js';
 import * as problems from './_problems.js';
-import { configRef, memberRef, publicPayment, registrationRef, screenshotRef, utrRef } from './_team.js';
+import { configRef, inviteRef, memberRef, publicPayment, registrationRef, screenshotRef, utrRef, whatsappInvite } from './_team.js';
 
 const millis = (value) => value?.toMillis?.() ?? null;
 const statusNames = { pending_verification: 'waiting for verification', confirmed: 'confirmed', rejected: 'rejected' };
@@ -47,8 +48,21 @@ function registrationState(config) {
 
 async function overview() {
   const db = database();
-  const [config, teams] = await Promise.all([configRef(db).get(), db.collection('registrations').get()]);
-  return [200, { registration: registrationState(config.data()), teams: teams.docs.map((doc) => summary(doc.id, doc.data())) }];
+  const [config, teams, invite] = await Promise.all([configRef(db).get(), db.collection('registrations').get(), inviteRef(db).get()]);
+  return [200, {
+    registration: registrationState(config.data()),
+    teams: teams.docs.map((doc) => summary(doc.id, doc.data())),
+    whatsappUrl: whatsappInvite(invite.data()?.url),
+  }];
+}
+
+async function setWhatsApp(body) {
+  const url = whatsappInvite(body?.url);
+  if (!url && body?.url !== '') {
+    return [400, { error: 'Enter a WhatsApp group invite starting with https://chat.whatsapp.com/ or clear the field.' }];
+  }
+  await inviteRef(database()).set({ url });
+  return [200, { whatsappUrl: url }];
 }
 
 async function screenshot(id) {
@@ -202,6 +216,7 @@ async function handle(request) {
         case 'reject': result = await reject(user, body); break;
         case 'remove': result = await remove(user, body); break;
         case 'registration': result = await setRegistration(body); break;
+        case 'whatsapp': result = await setWhatsApp(body); break;
         case 'removeRejected': result = await removeRejected(user); break;
         case 'psThemeCreate': result = await problems.createTheme(database(), user, body); break;
         case 'psThemeUpdate': result = await problems.updateTheme(database(), user, body); break;

@@ -20,6 +20,19 @@ export const digest = (value) => createHash('sha256').update(value).digest('hex'
 export const shortTrack = (track) => ({ ctf: 'CTF', hackathon: 'Hackathon' })[track] || track;
 
 export const configRef = (db) => db.doc('publicConfig/payment');
+export const inviteRef = (db) => db.doc('privateConfig/whatsapp');
+
+export function whatsappInvite(value) {
+  if (typeof value !== 'string') return '';
+  const url = value.trim();
+  return /^https:\/\/chat\.whatsapp\.com\/[a-zA-Z0-9_-]+(?:\?[a-zA-Z0-9_=&%-]+)?$/.test(url) && url.length <= 512 ? url : '';
+}
+
+export function inviteFields(snapshot) {
+  const whatsappUrl = whatsappInvite(snapshot.data()?.url);
+  return whatsappUrl ? { whatsappUrl } : {};
+}
+
 export const draftRef = (db, uid) => db.collection('drafts').doc(uid);
 export const registrationRef = (db, id) => db.collection('registrations').doc(id);
 export const memberRef = (db, email) => db.collection('teamMembers').doc(digest(email.trim().toLowerCase()));

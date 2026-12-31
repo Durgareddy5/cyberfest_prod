@@ -732,4 +732,17 @@ h2[tabindex="-1"]:focus,h2[tabindex="-1"]:focus-visible{outline:none}
 .cfh-mo-cap{font-family:'IBM Plex Mono',ui-monospace,Menlo,monospace;font-size:13px;line-height:16px;letter-spacing:.04em;color:#C2C1BC;white-space:nowrap}
 .cfh-mo.is-still .cfh-mo-b{display:none}
 @media (prefers-reduced-motion:reduce){.cfh-board,.cfh-scrim{animation:none}}
+
+/* Keep selected text readable inside the Practice Flags board */
+.cfh-board::selection,
+.cfh-board *::selection {
+  background-color: #2563EB !important;
+  color: #FFFFFF !important;
+}
+
+.cfh-board::-moz-selection,
+.cfh-board *::-moz-selection {
+  background-color: #2563EB !important;
+  color: #FFFFFF !important;
+}
 </style><script defer src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js" integrity="sha384-DGyLxAyjq0f9SPpVevD6IgztCFlnMF6oW/XQGmfe+IsZ8TqEiDrcHkMLKI6fiB/Z" crossorigin></script><script defer src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js" integrity="sha384-gTGxhz21lVGYNMcdJOyq01Edg0jhn/c22nsx0kyqP0TxaV5WVdsSH1fSDUf5YJj1" crossorigin></script></head><body><div id="app"><div id="cf-shell" class="cf-shell" aria-busy="true"><div class="cf-shell-top"><span>CyberFest <b>2027</b></span><span>Digital Defence Club · CBIT</span></div><div id="cf-slow" class="cf-shell-slow"></div><div><span class="cf-shell-label">Loading the conclave</span><span class="cf-shell-bar"><i></i></span></div></div></div><noscript><div class="cf-fb"><h1>CyberFest <span>2027</span></h1><p>A national-level cybersecurity conclave by the Digital Defence Club (DDC), Chaitanya Bharathi Institute of Technology, Hyderabad.</p><dl><dt>Competitions</dt><dd>Capture The Flag · Hackathon</dd><dt>Venue</dt><dd>CBIT, Gandipet, Hyderabad, Telangana 500075</dd><dt>Dates</dt><dd>29–30 January 2027</dd><dt>Registration</dt><dd><a href="/registration/">Open registration</a></dd><dt>Email</dt><dd><a href="mailto:ccc@cbit.ac.in">ccc@cbit.ac.in</a></dd><dt>Ms. P. Kiranmaie</dt><dd><a href="tel:+919032315262">+91 90323 15262</a></dd><dt>Dr. Ramu Kuchipudi</dt><dd><a href="tel:+919959983801">+91 99599 83801</a></dd></dl><p><a href="https://www.instagram.com/ddc_cbit/">Follow DDC on Instagram</a> for updates.</p><small>The full interactive site needs JavaScript.</small></div></noscript><template id="cf-fallback"><div class="cf-fb"><h1>CyberFest <span>2027</span></h1><p>A national-level cybersecurity conclave by the Digital Defence Club (DDC), Chaitanya Bharathi Institute of Technology, Hyderabad.</p><dl><dt>Competitions</dt><dd>Capture The Flag · Hackathon</dd><dt>Venue</dt><dd>CBIT, Gandipet, Hyderabad, Telangana 500075</dd><dt>Dates</dt><dd>29–30 January 2027</dd><dt>Registration</dt><dd><a href="/registration/">Open registration</a></dd><dt>Email</dt><dd><a href="mailto:ccc@cbit.ac.in">ccc@cbit.ac.in</a></dd><dt>Ms. P. Kiranmaie</dt><dd><a href="tel:+919032315262">+91 90323 15262</a></dd><dt>Dr. Ramu Kuchipudi</dt><dd><a href="tel:+919959983801">+91 99599 83801</a></dd></dl><p><a href="https://www.instagram.com/ddc_cbit/">Follow DDC on Instagram</a> for updates.</p><small>The interactive site could not load on this connection. Reload to try again.</small></div></template><script src="/app/boot.js"></script></body></html>
